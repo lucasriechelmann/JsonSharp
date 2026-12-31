@@ -1,0 +1,17 @@
+{
+  "$schema": "../jsonsharp.schema.json",
+  // Reusable FilterTab component with dynamic active styling
+  "type": "Button",
+  "label": "{{label}}",
+  "style": {
+    "background": "{{active ? '#89B4FA' : '#313244'}}",
+    "color": "{{active ? '#11111B' : '#CDD6F4'}}",
+    "fontWeight": "{{active ? 'bold' : 'normal'}}",
+    "fontSize": 13,
+    "padding": [7, 16],
+    "borderRadius": 8
+  },
+  "hoverStyle": {
+    "background": "#45475A"
+  }
+}

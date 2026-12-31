@@ -1,0 +1,478 @@
+using System.Text.Json;
+using JsonSharp.Core.Styling;
+
+namespace JsonSharp.Core.Markup;
+
+public static class JsonMarkupParser
+{
+    private static readonly JsonDocumentOptions DocumentOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        MaxDepth = 128
+    };
+
+    public static ElementTemplate Parse(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            throw new MarkupParseException("Markup JSON is empty.");
+
+        try
+        {
+            var lineMap = BuildObjectLineMap(json);
+            using var doc = JsonDocument.Parse(json, DocumentOptions);
+            return ParseElement(doc.RootElement, "$", lineMap);
+        }
+        catch (JsonException ex)
+        {
+            var line = ex.LineNumber.HasValue ? ex.LineNumber.Value + 1 : (long?)null;
+            throw new MarkupParseException(
+                $"JSON syntax error{(line.HasValue ? $" at line {line}" : "")}: {ex.Message}",
+                ex.Path,
+                line,
+                ex);
+        }
+    }
+
+    public static ElementTemplate ParseFile(string filePath)
+    {
+        var text = File.ReadAllText(filePath);
+        return Parse(text);
+    }
+
+    private static ElementTemplate ParseElement(JsonElement el, string path, Dictionary<string, int> lineMap)
+    {
+        if (el.ValueKind != JsonValueKind.Object)
+            throw new MarkupParseException($"Expected JSON object for UI element at '{path}', found {el.ValueKind}.", path);
+
+        string? type = null;
+        string? id = null;
+        string? key = null;
+        string? ifExpr = null;
+        string? forExpr = null;
+        string? text = null;
+        string? label = null;
+        string? placeholder = null;
+        string? bind = null;
+        string? onClick = null;
+        string? onSubmit = null;
+        UiStyle style = UiStyle.Empty;
+        Dictionary<string, string>? dynamicStyle = null;
+        UiStyle? hoverStyle = null;
+        UiStyle? pressedStyle = null;
+        UiStyle? focusStyle = null;
+        List<ElementTemplate>? children = null;
+        Dictionary<string, string>? extraProps = null;
+
+        foreach (var prop in el.EnumerateObject())
+        {
+            var propPath = $"{path}.{prop.Name}";
+            switch (prop.Name.ToLowerInvariant())
+            {
+                case "$schema":
+                case "$comment":
+                    break;
+                case "type":
+                    type = ExpectString(prop.Value, propPath);
+                    break;
+                case "id":
+                    id = ExpectString(prop.Value, propPath);
+                    break;
+                case "key":
+                    key = ExpectStringOrNumber(prop.Value, propPath);
+                    break;
+                case "if":
+                    ifExpr = ExpectString(prop.Value, propPath);
+                    break;
+                case "for":
+                    forExpr = ExpectString(prop.Value, propPath);
+                    break;
+                case "text":
+                    text = ExpectStringOrNumber(prop.Value, propPath);
+                    break;
+                case "label":
+                    label = ExpectStringOrNumber(prop.Value, propPath);
+                    break;
+                case "placeholder":
+                    placeholder = ExpectString(prop.Value, propPath);
+                    break;
+                case "bind":
+                    bind = ExpectString(prop.Value, propPath);
+                    break;
+                case "onclick":
+                    onClick = ExpectString(prop.Value, propPath);
+                    break;
+                case "onsubmit":
+                    onSubmit = ExpectString(prop.Value, propPath);
+                    break;
+                case "style":
+                    (style, dynamicStyle) = ParseStyleWithDynamic(prop.Value, propPath);
+                    break;
+                case "hoverstyle":
+                    hoverStyle = ParseStyle(prop.Value, propPath);
+                    break;
+                case "pressedstyle":
+                    pressedStyle = ParseStyle(prop.Value, propPath);
+                    break;
+                case "focusstyle":
+                    focusStyle = ParseStyle(prop.Value, propPath);
+                    break;
+                case "children":
+                    if (prop.Value.ValueKind != JsonValueKind.Array)
+                        throw new MarkupParseException($"Expected array for '{propPath}'.", propPath);
+                    children = new List<ElementTemplate>();
+                    var idx = 0;
+                    foreach (var child in prop.Value.EnumerateArray())
+                    {
+                        children.Add(ParseElement(child, $"{propPath}[{idx}]", lineMap));
+                        idx++;
+                    }
+                    break;
+                default:
+                    extraProps ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    extraProps[prop.Name] = prop.Value.ValueKind == JsonValueKind.String
+                        ? prop.Value.GetString() ?? string.Empty
+                        : prop.Value.GetRawText();
+                    break;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(type))
+            throw new MarkupParseException($"Missing required 'type' property at '{path}'.", path);
+
+        return new ElementTemplate
+        {
+            Type = type,
+            Id = id,
+            Key = key,
+            If = ifExpr,
+            For = forExpr,
+            Text = text,
+            Label = label,
+            Placeholder = placeholder,
+            Bind = bind,
+            OnClick = onClick,
+            OnSubmit = onSubmit,
+            Style = style,
+            DynamicStyle = dynamicStyle,
+            HoverStyle = hoverStyle,
+            PressedStyle = pressedStyle,
+            FocusStyle = focusStyle,
+            Props = extraProps ?? (IReadOnlyDictionary<string, string>)new Dictionary<string, string>(),
+            Children = children ?? [],
+            SourceLine = lineMap.TryGetValue(path, out var srcLine) ? srcLine : null
+        };
+    }
+
+    /// <summary>
+    /// Computes 1-based line numbers for every JSON object path (e.g. "$", "$.children[0]")
+    /// so IDE visualizers can jump directly from a rendered widget to its JSON source line.
+    /// </summary>
+    private static Dictionary<string, int> BuildObjectLineMap(string json)
+    {
+        var map = new Dictionary<string, int>(StringComparer.Ordinal);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+
+        // Precompute newline byte offsets for O(log N) byte-offset -> 1-based line lookup
+        var lineStarts = new List<int> { 0 };
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (bytes[i] == (byte)'\n')
+                lineStarts.Add(i + 1);
+        }
+
+        int GetLine(long byteOffset)
+        {
+            var idx = lineStarts.BinarySearch((int)byteOffset);
+            return idx >= 0 ? idx + 1 : ~idx;
+        }
+
+        var readerOptions = new JsonReaderOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+            MaxDepth = 128
+        };
+
+        var reader = new Utf8JsonReader(bytes, readerOptions);
+        var stack = new Stack<(bool IsArray, string Path, int Index)>();
+        string? pendingProp = null;
+
+        while (reader.Read())
+        {
+            switch (reader.TokenType)
+            {
+                case JsonTokenType.PropertyName:
+                    pendingProp = reader.GetString();
+                    break;
+
+                case JsonTokenType.StartObject:
+                {
+                    var path = NextPath(stack, pendingProp);
+                    pendingProp = null;
+                    map[path] = GetLine(reader.TokenStartIndex);
+                    stack.Push((false, path, 0));
+                    break;
+                }
+
+                case JsonTokenType.StartArray:
+                {
+                    var path = NextPath(stack, pendingProp);
+                    pendingProp = null;
+                    stack.Push((true, path, 0));
+                    break;
+                }
+
+                case JsonTokenType.EndObject:
+                case JsonTokenType.EndArray:
+                    if (stack.Count > 0) stack.Pop();
+                    pendingProp = null;
+                    break;
+
+                default:
+                    if (stack.Count > 0 && stack.Peek().IsArray)
+                    {
+                        var top = stack.Pop();
+                        stack.Push((true, top.Path, top.Index + 1));
+                    }
+                    pendingProp = null;
+                    break;
+            }
+        }
+
+        return map;
+
+        static string NextPath(Stack<(bool IsArray, string Path, int Index)> st, string? prop)
+        {
+            if (st.Count == 0)
+                return "$";
+            var top = st.Peek();
+            if (top.IsArray)
+            {
+                st.Pop();
+                var p = $"{top.Path}[{top.Index}]";
+                st.Push((true, top.Path, top.Index + 1));
+                return p;
+            }
+            return prop is not null ? $"{top.Path}.{prop}" : top.Path;
+        }
+    }
+
+    private static UiStyle ParseStyle(JsonElement el, string path) => ParseStyleWithDynamic(el, path).StaticStyle;
+
+    private static (UiStyle StaticStyle, Dictionary<string, string>? Dynamic) ParseStyleWithDynamic(JsonElement el, string path)
+    {
+        if (el.ValueKind != JsonValueKind.Object)
+            throw new MarkupParseException($"Expected object for style at '{path}'.", path);
+
+        Length? width = null, height = null;
+        float? minWidth = null, minHeight = null, maxWidth = null, maxHeight = null, flex = null;
+        Thickness? padding = null, margin = null;
+        float? gap = null;
+        AlignItems? align = null;
+        JustifyContent? justify = null;
+        UiColor? background = null, color = null, borderColor = null;
+        float? borderWidth = null, borderRadius = null;
+        float? fontSize = null, opacity = null;
+        FontWeight? fontWeight = null;
+        TextAlign? textAlign = null;
+        string? fontFamily = null;
+        Dictionary<string, string>? dynamic = null;
+
+        foreach (var prop in el.EnumerateObject())
+        {
+            var p = $"{path}.{prop.Name}";
+            var lower = prop.Name.ToLowerInvariant();
+
+            if (!IsKnownStyleProperty(lower))
+                throw new MarkupParseException($"Unknown style property '{prop.Name}' at '{p}'.", p);
+
+            // Allow Vue/Angular-style {{expr}} inside any style property string!
+            if (prop.Value.ValueKind == JsonValueKind.String)
+            {
+                var strVal = prop.Value.GetString() ?? string.Empty;
+                if (strVal.Contains("{{", StringComparison.Ordinal))
+                {
+                    dynamic ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    dynamic[lower] = strVal;
+                    continue;
+                }
+            }
+
+            switch (lower)
+            {
+                case "width": width = ParseLength(prop.Value, p); break;
+                case "height": height = ParseLength(prop.Value, p); break;
+                case "minwidth": minWidth = ParseFloat(prop.Value, p); break;
+                case "minheight": minHeight = ParseFloat(prop.Value, p); break;
+                case "maxwidth": maxWidth = ParseFloat(prop.Value, p); break;
+                case "maxheight": maxHeight = ParseFloat(prop.Value, p); break;
+                case "flex": flex = ParseFloat(prop.Value, p); break;
+                case "padding": padding = ParseThickness(prop.Value, p); break;
+                case "margin": margin = ParseThickness(prop.Value, p); break;
+                case "gap": gap = ParseFloat(prop.Value, p); break;
+                case "align": align = ParseAlign(prop.Value, p); break;
+                case "justify": justify = ParseJustify(prop.Value, p); break;
+                case "background":
+                case "backgroundcolor": background = ParseColor(prop.Value, p); break;
+                case "color": color = ParseColor(prop.Value, p); break;
+                case "bordercolor": borderColor = ParseColor(prop.Value, p); break;
+                case "borderwidth": borderWidth = ParseFloat(prop.Value, p); break;
+                case "borderradius": borderRadius = ParseFloat(prop.Value, p); break;
+                case "fontsize": fontSize = ParseFloat(prop.Value, p); break;
+                case "fontweight": fontWeight = ParseFontWeight(prop.Value, p); break;
+                case "textalign": textAlign = ParseTextAlign(prop.Value, p); break;
+                case "fontfamily": fontFamily = ExpectString(prop.Value, p); break;
+                case "opacity": opacity = ParseFloat(prop.Value, p); break;
+            }
+        }
+
+        var staticStyle = new UiStyle
+        {
+            Width = width,
+            Height = height,
+            MinWidth = minWidth,
+            MinHeight = minHeight,
+            MaxWidth = maxWidth,
+            MaxHeight = maxHeight,
+            Flex = flex,
+            Padding = padding,
+            Margin = margin,
+            Gap = gap,
+            Align = align,
+            Justify = justify,
+            Background = background,
+            Color = color,
+            BorderColor = borderColor,
+            BorderWidth = borderWidth,
+            BorderRadius = borderRadius,
+            FontSize = fontSize,
+            FontWeight = fontWeight,
+            TextAlign = textAlign,
+            FontFamily = fontFamily,
+            Opacity = opacity
+        };
+
+        return (staticStyle, dynamic);
+    }
+
+    private static bool IsKnownStyleProperty(string lower) => lower is
+        "width" or "height" or "minwidth" or "minheight" or "maxwidth" or "maxheight" or "flex" or
+        "padding" or "margin" or "gap" or "align" or "justify" or
+        "background" or "backgroundcolor" or "color" or "bordercolor" or "borderwidth" or "borderradius" or
+        "fontsize" or "fontweight" or "textalign" or "fontfamily" or "opacity";
+
+    private static string ExpectString(JsonElement el, string path)
+    {
+        if (el.ValueKind != JsonValueKind.String)
+            throw new MarkupParseException($"Expected string at '{path}', found {el.ValueKind}.", path);
+        return el.GetString() ?? string.Empty;
+    }
+
+    private static string ExpectStringOrNumber(JsonElement el, string path) => el.ValueKind switch
+    {
+        JsonValueKind.String => el.GetString() ?? string.Empty,
+        JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => el.GetRawText(),
+        _ => throw new MarkupParseException($"Expected string or primitive at '{path}', found {el.ValueKind}.", path)
+    };
+
+    private static float ParseFloat(JsonElement el, string path)
+    {
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetSingle(out var f))
+            return f;
+        throw new MarkupParseException($"Expected number at '{path}', found {el.ValueKind}.", path);
+    }
+
+    private static Length ParseLength(JsonElement el, string path)
+    {
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetSingle(out var f))
+            return Length.Px(f);
+        if (el.ValueKind == JsonValueKind.String && Length.TryParse(el.GetString(), out var len))
+            return len;
+        throw new MarkupParseException($"Invalid length value at '{path}'. Use a number, '100%', '120px', or 'auto'.", path);
+    }
+
+    private static Thickness ParseThickness(JsonElement el, string path)
+    {
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetSingle(out var u))
+            return new Thickness(u);
+
+        if (el.ValueKind == JsonValueKind.Array)
+        {
+            var vals = new List<float>();
+            foreach (var item in el.EnumerateArray())
+                vals.Add(ParseFloat(item, path));
+
+            return vals.Count switch
+            {
+                1 => new Thickness(vals[0]),
+                2 => new Thickness(vals[0], vals[1]), // [vertical, horizontal]
+                4 => new Thickness(vals[0], vals[1], vals[2], vals[3]), // [left, top, right, bottom]
+                _ => throw new MarkupParseException($"Thickness array at '{path}' must have 1, 2 ([v, h]), or 4 ([l, t, r, b]) values.", path)
+            };
+        }
+
+        throw new MarkupParseException($"Invalid thickness at '{path}'. Expected number or array.", path);
+    }
+
+    private static UiColor ParseColor(JsonElement el, string path)
+    {
+        var raw = ExpectString(el, path);
+        if (UiColor.TryParse(raw, out var color))
+            return color;
+        throw new MarkupParseException($"Invalid color '{raw}' at '{path}'.", path);
+    }
+
+    private static AlignItems ParseAlign(JsonElement el, string path)
+    {
+        var s = ExpectString(el, path).ToLowerInvariant();
+        return s switch
+        {
+            "start" or "flex-start" => AlignItems.Start,
+            "center" => AlignItems.Center,
+            "end" or "flex-end" => AlignItems.End,
+            "stretch" => AlignItems.Stretch,
+            _ => throw new MarkupParseException($"Invalid align value '{s}' at '{path}'.", path)
+        };
+    }
+
+    private static JustifyContent ParseJustify(JsonElement el, string path)
+    {
+        var s = ExpectString(el, path).ToLowerInvariant();
+        return s switch
+        {
+            "start" or "flex-start" => JustifyContent.Start,
+            "center" => JustifyContent.Center,
+            "end" or "flex-end" => JustifyContent.End,
+            "space-between" or "spacebetween" => JustifyContent.SpaceBetween,
+            "space-around" or "spacearound" => JustifyContent.SpaceAround,
+            "space-evenly" or "spaceevenly" => JustifyContent.SpaceEvenly,
+            _ => throw new MarkupParseException($"Invalid justify value '{s}' at '{path}'.", path)
+        };
+    }
+
+    private static FontWeight ParseFontWeight(JsonElement el, string path)
+    {
+        var s = ExpectString(el, path).ToLowerInvariant();
+        return s switch
+        {
+            "normal" or "regular" or "400" => FontWeight.Normal,
+            "medium" or "500" => FontWeight.Medium,
+            "semibold" or "600" => FontWeight.SemiBold,
+            "bold" or "700" => FontWeight.Bold,
+            _ => throw new MarkupParseException($"Invalid fontWeight '{s}' at '{path}'.", path)
+        };
+    }
+
+    private static TextAlign ParseTextAlign(JsonElement el, string path)
+    {
+        var s = ExpectString(el, path).ToLowerInvariant();
+        return s switch
+        {
+            "left" => TextAlign.Left,
+            "center" => TextAlign.Center,
+            "right" => TextAlign.Right,
+            _ => throw new MarkupParseException($"Invalid textAlign '{s}' at '{path}'.", path)
+        };
+    }
+}

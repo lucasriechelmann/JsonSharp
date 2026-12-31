@@ -1,0 +1,29 @@
+{
+  "$schema": "../jsonsharp.schema.json",
+  // Reusable StatCard component: accepts title, value, accent props + optional Slot children
+  "type": "Column",
+  "style": {
+    "flex": 1,
+    "padding": [12, 16],
+    "gap": 4,
+    "background": "#1E1E2E",
+    "borderRadius": 12,
+    "borderColor": "#313244",
+    "borderWidth": 1
+  },
+  "children": [
+    {
+      "type": "Text",
+      "text": "{{title}}",
+      "style": { "fontSize": 12, "color": "#A6ADC8", "fontWeight": "medium" }
+    },
+    {
+      "type": "Text",
+      "text": "{{value}}",
+      "style": { "fontSize": 24, "fontWeight": "bold", "color": "{{accent}}" }
+    },
+    {
+      "type": "Slot"
+    }
+  ]
+}

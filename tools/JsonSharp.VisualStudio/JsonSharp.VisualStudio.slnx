@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="JsonSharp.VisualStudio.csproj" />
+  <Project Path="../JsonSharp.PreviewHost/JsonSharp.PreviewHost.csproj" />
+  <Project Path="../../src/JsonSharp.Core/JsonSharp.Core.csproj" />
+  <Project Path="../../src/JsonSharp.Skia/JsonSharp.Skia.csproj" />
+</Solution>

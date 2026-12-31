@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline';" />
+<title>JsonSharp Live Visualizer</title>
+<style>
+  :root {
+    --bg: #11111b;
+    --panel: #181825;
+    --surface: #1e1e2e;
+    --border: #313244;
+    --text: #cdd6f4;
+    --muted: #a6adc8;
+    --accent: #89b4fa;
+    --purple: #cba6f7;
+    --green: #a6e3a1;
+    --red: #f38ba8;
+    --yellow: #f9e2af;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 12px;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  .toolbar {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .toolbar .title { font-weight: 700; color: var(--purple); margin-right: 4px; }
+  .toolbar select, .toolbar button {
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 4px 8px; font-size: 12px; cursor: pointer;
+  }
+  .toolbar button:hover, .toolbar select:hover { border-color: var(--accent); }
+  .toolbar button.active { background: var(--accent); color: #11111b; font-weight: 600; border-color: var(--accent); }
+  .toolbar .spacer { flex: 1; }
+  .badge {
+    font-size: 11px; padding: 2px 7px; border-radius: 999px;
+    background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+  }
+  .badge.ok { color: var(--green); }
+  .badge.err { color: var(--red); border-color: var(--red); }
+
+  .error-banner {
+    display: none; padding: 8px 12px; background: #3b1219;
+    border-bottom: 1px solid var(--red); color: #fecaca;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    white-space: pre-wrap; max-height: 120px; overflow: auto;
+  }
+  .error-banner.visible { display: block; }
+
+  .workspace { display: flex; flex: 1; min-height: 0; }
+
+  .stage-wrap {
+    flex: 1; overflow: auto; display: flex; align-items: flex-start; justify-content: center;
+    padding: 20px; position: relative;
+    background-image: radial-gradient(#262638 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .canvas-frame {
+    position: relative; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+    border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+    background: #181825; transform-origin: top left;
+  }
+  .canvas-frame img { display: block; user-select: none; -webkit-user-drag: none; }
+
+  .overlay-layer {
+    position: absolute; inset: 0; pointer-events: auto; cursor: crosshair;
+  }
+  .overlay-layer.disabled { pointer-events: none; cursor: default; }
+  .box-highlight {
+    position: absolute; pointer-events: none; display: none;
+    border: 1.5px solid var(--accent); background: rgba(137, 180, 250, 0.14);
+  }
+  .box-highlight.selected {
+    border: 2px solid var(--purple); background: rgba(203, 166, 247, 0.16);
+  }
+  .box-label {
+    position: absolute; top: -22px; left: 0; white-space: nowrap;
+    background: var(--accent); color: #11111b; font-weight: 700;
+    font-size: 10px; padding: 2px 6px; border-radius: 4px;
+  }
+  .box-highlight.selected .box-label { background: var(--purple); }
+
+  .sidebar {
+    width: 280px; background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .sidebar.hidden { display: none; }
+  .section-hdr {
+    padding: 7px 10px; font-weight: 600; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--muted); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .tree-pane { flex: 1; overflow: auto; padding: 6px 4px; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; }
+  .tree-row {
+    display: flex; align-items: center; gap: 5px; padding: 3px 6px; border-radius: 4px;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tree-row:hover { background: var(--surface); }
+  .tree-row.selected { background: rgba(137, 180, 250, 0.22); color: #fff; }
+  .node-type { color: var(--purple); font-weight: 600; }
+  .node-snippet { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+  .node-line { margin-left: auto; color: #6c7086; font-size: 10px; }
+
+  .props-pane {
+    height: 220px; overflow: auto; border-top: 1px solid var(--border);
+    padding: 8px 10px; font-size: 11.5px;
+  }
+  .prop-grid { display: grid; grid-template-columns: 88px 1fr; gap: 4px 8px; }
+  .prop-k { color: var(--muted); }
+  .prop-v { font-family: ui-monospace, Menlo, monospace; color: var(--text); word-break: break-all; }
+  .jump-btn {
+    margin-top: 8px; width: 100%; padding: 5px 8px; border-radius: 6px;
+    border: 1px solid var(--accent); background: rgba(137, 180, 250, 0.14);
+    color: var(--accent); font-weight: 600; cursor: pointer;
+  }
+  .jump-btn:hover { background: var(--accent); color: #11111b; }
+
+  .mock-drawer {
+    display: none; height: 185px; background: var(--panel); border-top: 1px solid var(--border);
+    flex-direction: column;
+  }
+  .mock-drawer.visible { display: flex; }
+  .mock-drawer textarea {
+    flex: 1; resize: none; border: none; outline: none; padding: 8px 10px;
+    background: var(--bg); color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="toolbar">
+    <span class="title" id="fileTitle">JsonSharp</span>
+    <select id="viewportSelect" title="Viewport Size">
+      <option value="960x720" selected>Desktop 960×720</option>
+      <option value="1280x800">Wide 1280×800</option>
+      <option value="640x480">Compact 640×480</option>
+      <option value="420x780">Mobile 420×780</option>
+    </select>
+    <select id="zoomSelect" title="Zoom">
+      <option value="fit" selected>Zoom: Fit</option>
+      <option value="0.5">50%</option>
+      <option value="0.75">75%</option>
+      <option value="1">100%</option>
+      <option value="1.25">125%</option>
+      <option value="1.5">150%</option>
+    </select>
+    <button id="inspectBtn" class="active" title="Toggle Box-Model Inspector">Inspect</button>
+    <button id="sidebarBtn" class="active" title="Toggle Node Tree & Properties">Tree</button>
+    <button id="mockBtn" title="Edit Mock Preview JSON State">Mock JSON</button>
+    <button id="refreshBtn" title="Force Re-Render">↻</button>
+    <span class="spacer"></span>
+    <span class="badge" id="compBadge">0 components</span>
+    <span class="badge ok" id="statusBadge">Ready</span>
+  </div>
+
+  <div class="error-banner" id="errorBanner"></div>
+
+  <div class="workspace">
+    <div class="stage-wrap" id="stageWrap">
+      <div class="canvas-frame" id="canvasFrame">
+        <img id="previewImg" alt="JsonSharp Preview" />
+        <div class="overlay-layer" id="overlayLayer">
+          <div class="box-highlight" id="hoverBox"><span class="box-label" id="hoverLabel"></span></div>
+          <div class="box-highlight selected" id="selectedBox"><span class="box-label" id="selectedLabel"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar" id="sidebar">
+      <div class="section-hdr">
+        <span>Evaluated Node Tree</span>
+        <span id="nodeCount">0</span>
+      </div>
+      <div class="tree-pane" id="treePane"></div>
+      <div class="section-hdr"><span>Selected Widget</span></div>
+      <div class="props-pane" id="propsPane">
+        <div style="color:#6c7086;">Click any widget in the preview or node tree to inspect bounds & jump to its JSON line.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mock-drawer" id="mockDrawer">
+    <div class="section-hdr">
+      <span>Mock Preview State JSON (overrides *.preview.json)</span>
+      <div style="display:flex;gap:6px;">
+        <button id="applyMockBtn" style="background:var(--accent);color:#11111b;border:none;border-radius:4px;padding:2px 8px;font-weight:600;cursor:pointer;">Apply</button>
+        <button id="resetMockBtn" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:2px 8px;cursor:pointer;">Reset to File</button>
+      </div>
+    </div>
+    <textarea id="mockTextarea" spellcheck="false" placeholder='{ "totalCount": 5, "filter": "all" }'></textarea>
+  </div>
+</div>
+
+<script>
+(function() {
+  const vscode = acquireVsCodeApi();
+
+  const fileTitle = document.getElementById('fileTitle');
+  const viewportSelect = document.getElementById('viewportSelect');
+  const zoomSelect = document.getElementById('zoomSelect');
+  const inspectBtn = document.getElementById('inspectBtn');
+  const sidebarBtn = document.getElementById('sidebarBtn');
+  const mockBtn = document.getElementById('mockBtn');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const compBadge = document.getElementById('compBadge');
+  const statusBadge = document.getElementById('statusBadge');
+  const errorBanner = document.getElementById('errorBanner');
+  const stageWrap = document.getElementById('stageWrap');
+  const canvasFrame = document.getElementById('canvasFrame');
+  const previewImg = document.getElementById('previewImg');
+  const overlayLayer = document.getElementById('overlayLayer');
+  const hoverBox = document.getElementById('hoverBox');
+  const hoverLabel = document.getElementById('hoverLabel');
+  const selectedBox = document.getElementById('selectedBox');
+  const selectedLabel = document.getElementById('selectedLabel');
+  const sidebar = document.getElementById('sidebar');
+  const treePane = document.getElementById('treePane');
+  const nodeCount = document.getElementById('nodeCount');
+  const propsPane = document.getElementById('propsPane');
+  const mockDrawer = document.getElementById('mockDrawer');
+  const mockTextarea = document.getElementById('mockTextarea');
+  const applyMockBtn = document.getElementById('applyMockBtn');
+  const resetMockBtn = document.getElementById('resetMockBtn');
+
+  let currentTree = null;
+  let logicalWidth = 960;
+  let logicalHeight = 720;
+  let currentZoom = 1.0;
+  let inspectEnabled = true;
+  let selectedNode = null;
+  let mockEditedByUser = false;
+
+  function applyZoom() {
+    const mode = zoomSelect.value;
+    if (mode === 'fit') {
+      const availW = Math.max(120, stageWrap.clientWidth - 44);
+      const availH = Math.max(120, stageWrap.clientHeight - 44);
+      currentZoom = Math.min(1, availW / logicalWidth, availH / logicalHeight);
+    } else {
+      currentZoom = parseFloat(mode) || 1;
+    }
+    previewImg.style.width = (logicalWidth * currentZoom) + 'px';
+    previewImg.style.height = (logicalHeight * currentZoom) + 'px';
+    canvasFrame.style.width = (logicalWidth * currentZoom) + 'px';
+    canvasFrame.style.height = (logicalHeight * currentZoom) + 'px';
+    updateHighlightBox(selectedBox, selectedLabel, selectedNode);
+  }
+
+  function updateHighlightBox(el, labelEl, node) {
+    if (!node || !inspectEnabled) {
+      el.style.display = 'none';
+      return;
+    }
+    const b = node.bounds;
+    el.style.display = 'block';
+    el.style.left = (b.x * currentZoom) + 'px';
+    el.style.top = (b.y * currentZoom) + 'px';
+    el.style.width = Math.max(2, b.width * currentZoom) + 'px';
+    el.style.height = Math.max(2, b.height * currentZoom) + 'px';
+    const linePart = node.sourceLine ? ` • L${node.sourceLine}` : '';
+    labelEl.textContent = `${node.type} ${Math.round(b.width)}×${Math.round(b.height)}${linePart}`;
+  }
+
+  function hitTestNode(node, x, y) {
+    if (!node || !node.bounds) return null;
+    const b = node.bounds;
+    if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) return null;
+    if (node.children) {
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        const childHit = hitTestNode(node.children[i], x, y);
+        if (childHit) return childHit;
+      }
+    }
+    return node;
+  }
+
+  function renderTree(root) {
+    treePane.innerHTML = '';
+    if (!root) { nodeCount.textContent = '0'; return; }
+    let count = 0;
+
+    function walk(node, depth) {
+      count++;
+      const row = document.createElement('div');
+      row.className = 'tree-row' + (selectedNode && selectedNode.nodeId === node.nodeId ? ' selected' : '');
+      row.style.paddingLeft = (6 + depth * 12) + 'px';
+
+      const typeSpan = document.createElement('span');
+      typeSpan.className = 'node-type';
+      typeSpan.textContent = node.type;
+      row.appendChild(typeSpan);
+
+      const snippetText = node.label || node.text || node.placeholder || '';
+      if (snippetText) {
+        const snip = document.createElement('span');
+        snip.className = 'node-snippet';
+        snip.textContent = `"${snippetText.slice(0, 24)}"`;
+        row.appendChild(snip);
+      }
+
+      if (node.sourceLine) {
+        const ln = document.createElement('span');
+        ln.className = 'node-line';
+        ln.textContent = `L${node.sourceLine}`;
+        row.appendChild(ln);
+      }
+
+      row.addEventListener('mouseenter', () => updateHighlightBox(hoverBox, hoverLabel, node));
+      row.addEventListener('mouseleave', () => { hoverBox.style.display = 'none'; });
+      row.addEventListener('click', () => selectNode(node));
+      row.addEventListener('dblclick', () => {
+        if (node.sourceLine) vscode.postMessage({ type: 'jumpToLine', line: node.sourceLine });
+      });
+
+      treePane.appendChild(row);
+      if (node.children) {
+        for (const c of node.children) walk(c, depth + 1);
+      }
+    }
+
+    walk(root, 0);
+    nodeCount.textContent = String(count);
+  }
+
+  function selectNode(node) {
+    selectedNode = node;
+    updateHighlightBox(selectedBox, selectedLabel, node);
+    renderTree(currentTree);
+
+    if (!node) {
+      propsPane.innerHTML = '<div style="color:#6c7086;">No widget selected.</div>';
+      return;
+    }
+
+    const b = node.bounds;
+    const p = node.padding;
+    const entries = [
+      ['Type', node.type],
+      ['Bounds', `x:${b.x}, y:${b.y}, ${b.width}×${b.height}`],
+      ['Padding', `${p.left}, ${p.top}, ${p.right}, ${p.bottom}`],
+      node.sourceLine ? ['Source', `Line ${node.sourceLine}`] : null,
+      node.text ? ['Text', node.text] : null,
+      node.label ? ['Label', node.label] : null,
+      node.bind ? ['Bind', node.bind] : null,
+      node.onClick ? ['OnClick', node.onClick] : null,
+      node.background ? ['Background', node.background] : null,
+      node.color ? ['Color', node.color] : null,
+      node.fontSize ? ['FontSize', `${node.fontSize}px`] : null,
+      node.borderRadius ? ['Radius', `${node.borderRadius}px`] : null
+    ].filter(Boolean);
+
+    const grid = document.createElement('div');
+    grid.className = 'prop-grid';
+    for (const [k, v] of entries) {
+      const kd = document.createElement('div'); kd.className = 'prop-k'; kd.textContent = k;
+      const vd = document.createElement('div'); vd.className = 'prop-v'; vd.textContent = String(v);
+      grid.appendChild(kd); grid.appendChild(vd);
+    }
+
+    propsPane.innerHTML = '';
+    propsPane.appendChild(grid);
+
+    if (node.sourceLine) {
+      const btn = document.createElement('button');
+      btn.className = 'jump-btn';
+      btn.textContent = `Jump to Line ${node.sourceLine} in Editor`;
+      btn.addEventListener('click', () => vscode.postMessage({ type: 'jumpToLine', line: node.sourceLine }));
+      propsPane.appendChild(btn);
+    }
+  }
+
+  overlayLayer.addEventListener('mousemove', (e) => {
+    if (!inspectEnabled || !currentTree) return;
+    const rect = overlayLayer.getBoundingClientRect();
+    const lx = (e.clientX - rect.left) / currentZoom;
+    const ly = (e.clientY - rect.top) / currentZoom;
+    const hit = hitTestNode(currentTree, lx, ly);
+    updateHighlightBox(hoverBox, hoverLabel, hit);
+  });
+
+  overlayLayer.addEventListener('mouseleave', () => { hoverBox.style.display = 'none'; });
+
+  overlayLayer.addEventListener('click', (e) => {
+    if (!inspectEnabled || !currentTree) return;
+    const rect = overlayLayer.getBoundingClientRect();
+    const lx = (e.clientX - rect.left) / currentZoom;
+    const ly = (e.clientY - rect.top) / currentZoom;
+    const hit = hitTestNode(currentTree, lx, ly);
+    if (hit) selectNode(hit);
+  });
+
+  overlayLayer.addEventListener('dblclick', (e) => {
+    if (!inspectEnabled || !currentTree) return;
+    const rect = overlayLayer.getBoundingClientRect();
+    const lx = (e.clientX - rect.left) / currentZoom;
+    const ly = (e.clientY - rect.top) / currentZoom;
+    const hit = hitTestNode(currentTree, lx, ly);
+    if (hit && hit.sourceLine) {
+      vscode.postMessage({ type: 'jumpToLine', line: hit.sourceLine });
+    }
+  });
+
+  viewportSelect.addEventListener('change', () => {
+    const [w, h] = viewportSelect.value.split('x').map(Number);
+    vscode.postMessage({ type: 'viewport', width: w, height: h, scale: 1.0 });
+  });
+
+  zoomSelect.addEventListener('change', applyZoom);
+  window.addEventListener('resize', applyZoom);
+
+  inspectBtn.addEventListener('click', () => {
+    inspectEnabled = !inspectEnabled;
+    inspectBtn.classList.toggle('active', inspectEnabled);
+    overlayLayer.classList.toggle('disabled', !inspectEnabled);
+    if (!inspectEnabled) {
+      hoverBox.style.display = 'none';
+      selectedBox.style.display = 'none';
+    } else {
+      updateHighlightBox(selectedBox, selectedLabel, selectedNode);
+    }
+  });
+
+  sidebarBtn.addEventListener('click', () => {
+    sidebar.classList.toggle('hidden');
+    sidebarBtn.classList.toggle('active', !sidebar.classList.contains('hidden'));
+    applyZoom();
+  });
+
+  mockBtn.addEventListener('click', () => {
+    mockDrawer.classList.toggle('visible');
+    mockBtn.classList.toggle('active', mockDrawer.classList.contains('visible'));
+    applyZoom();
+  });
+
+  refreshBtn.addEventListener('click', () => vscode.postMessage({ type: 'refresh' }));
+
+  applyMockBtn.addEventListener('click', () => {
+    mockEditedByUser = true;
+    vscode.postMessage({ type: 'mockState', json: mockTextarea.value });
+  });
+
+  resetMockBtn.addEventListener('click', () => {
+    mockEditedByUser = false;
+    mockTextarea.value = '';
+    vscode.postMessage({ type: 'mockState', json: '' });
+  });
+
+  window.addEventListener('message', (event) => {
+    const msg = event.data;
+    if (msg.type !== 'renderResult') return;
+
+    fileTitle.textContent = msg.fileName || 'JsonSharp';
+    const r = msg.result;
+
+    if (r.loadedComponents) {
+      compBadge.textContent = `${r.loadedComponents.length} component${r.loadedComponents.length === 1 ? '' : 's'}`;
+    }
+
+    if (!mockEditedByUser && r.resolvedMockStateJson && !mockTextarea.value) {
+      mockTextarea.value = r.resolvedMockStateJson;
+    }
+
+    if (r.ok && r.pngBase64) {
+      errorBanner.classList.remove('visible');
+      statusBadge.className = 'badge ok';
+      statusBadge.textContent = `${r.renderTimeMs} ms`;
+      logicalWidth = r.width || 960;
+      logicalHeight = r.height || 720;
+      previewImg.src = 'data:image/png;base64,' + r.pngBase64;
+      currentTree = r.tree;
+      renderTree(currentTree);
+      applyZoom();
+    } else {
+      statusBadge.className = 'badge err';
+      statusBadge.textContent = 'Error';
+      errorBanner.textContent = r.error || 'Unknown render error';
+      errorBanner.classList.add('visible');
+    }
+  });
+
+  vscode.postMessage({ type: 'ready' });
+})();
+</script>
+</body>
+</html>

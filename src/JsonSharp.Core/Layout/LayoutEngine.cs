@@ -1,0 +1,411 @@
+using JsonSharp.Core.Styling;
+
+namespace JsonSharp.Core.Layout;
+
+public sealed class LayoutEngine
+{
+    private readonly ITextMeasurer _textMeasurer;
+
+    public LayoutEngine(ITextMeasurer? textMeasurer = null)
+    {
+        _textMeasurer = textMeasurer ?? FallbackTextMeasurer.Instance;
+    }
+
+    public void ComputeLayout(UiNode root, Size viewportSize)
+    {
+        Measure(root, viewportSize);
+        Arrange(root, new Rect(0, 0, viewportSize.Width, viewportSize.Height));
+    }
+
+    public Size Measure(UiNode node, Size availableSize)
+    {
+        var style = node.ResolveEffectiveStyle();
+        var margin = style.Margin ?? Thickness.Zero;
+        var padding = ResolvePadding(node, style);
+
+        var availW = MathF.Max(0, availableSize.Width - margin.Horizontal);
+        var availH = MathF.Max(0, availableSize.Height - margin.Vertical);
+
+        var explicitW = ResolveExplicitLength(style.Width, availW);
+        var explicitH = ResolveExplicitLength(style.Height, availH);
+
+        var maxInnerW = MathF.Max(0, (explicitW ?? availW) - padding.Horizontal);
+        var maxInnerH = MathF.Max(0, (explicitH ?? availH) - padding.Vertical);
+
+        if (style.MaxWidth.HasValue)
+            maxInnerW = MathF.Min(maxInnerW, MathF.Max(0, style.MaxWidth.Value - padding.Horizontal));
+        if (style.MaxHeight.HasValue)
+            maxInnerH = MathF.Min(maxInnerH, MathF.Max(0, style.MaxHeight.Value - padding.Vertical));
+
+        Size contentSize;
+        var type = node.Type.ToLowerInvariant();
+        switch (type)
+        {
+            case "text":
+                contentSize = MeasureTextContent(node.Text ?? string.Empty, style, maxInnerW);
+                break;
+
+            case "textinput":
+                var sample = !string.IsNullOrEmpty(node.Text)
+                    ? node.Text
+                    : !string.IsNullOrEmpty(node.Placeholder) ? node.Placeholder : "Ag";
+                var measuredInput = MeasureTextContent(sample, style, float.PositiveInfinity);
+                contentSize = new Size(MathF.Max(140f, measuredInput.Width), measuredInput.Height);
+                break;
+
+            case "scrollview":
+                var scrollContent = MeasureStack(node, isRow: false, new Size(maxInnerW, float.PositiveInfinity), style.Gap ?? 0f);
+                node.ScrollContentHeight = scrollContent.Height;
+                contentSize = new Size(
+                    scrollContent.Width,
+                    float.IsFinite(maxInnerH) ? MathF.Min(scrollContent.Height, maxInnerH) : scrollContent.Height);
+                break;
+
+            case "button":
+                if (node.Children.Count > 0)
+                {
+                    contentSize = MeasureStack(node, isRow: true, new Size(maxInnerW, maxInnerH), style.Gap ?? 6f);
+                }
+                else
+                {
+                    var label = node.Label ?? node.Text ?? string.Empty;
+                    contentSize = MeasureTextContent(label, style, maxInnerW);
+                }
+                break;
+
+            case "column":
+                contentSize = MeasureStack(node, isRow: false, new Size(maxInnerW, maxInnerH), style.Gap ?? 0f);
+                break;
+
+            case "row":
+                contentSize = MeasureStack(node, isRow: true, new Size(maxInnerW, maxInnerH), style.Gap ?? 0f);
+                break;
+
+            case "spacer":
+                contentSize = Size.Zero;
+                break;
+
+            default: // Box / Card / custom container
+                contentSize = MeasureBox(node, new Size(maxInnerW, maxInnerH));
+                break;
+        }
+
+        var boxW = explicitW ?? (contentSize.Width + padding.Horizontal);
+        var boxH = explicitH ?? (contentSize.Height + padding.Vertical);
+
+        if (style.MinWidth.HasValue) boxW = MathF.Max(boxW, style.MinWidth.Value);
+        if (style.MinHeight.HasValue) boxH = MathF.Max(boxH, style.MinHeight.Value);
+        if (style.MaxWidth.HasValue) boxW = MathF.Min(boxW, style.MaxWidth.Value);
+        if (style.MaxHeight.HasValue) boxH = MathF.Min(boxH, style.MaxHeight.Value);
+
+        node.DesiredSize = new Size(
+            MathF.Max(0, boxW) + margin.Horizontal,
+            MathF.Max(0, boxH) + margin.Vertical);
+        return node.DesiredSize;
+    }
+
+    public void Arrange(UiNode node, Rect slot)
+    {
+        var style = node.ResolveEffectiveStyle();
+        var margin = style.Margin ?? Thickness.Zero;
+        var padding = ResolvePadding(node, style);
+
+        var x = slot.X + margin.Left;
+        var y = slot.Y + margin.Top;
+        var w = MathF.Max(0, slot.Width - margin.Horizontal);
+        var h = MathF.Max(0, slot.Height - margin.Vertical);
+
+        if (style.MaxWidth.HasValue) w = MathF.Min(w, style.MaxWidth.Value);
+        if (style.MaxHeight.HasValue) h = MathF.Min(h, style.MaxHeight.Value);
+
+        node.Bounds = new Rect(x, y, w, h);
+
+        if (node.Children.Count == 0)
+            return;
+
+        var innerRect = new Rect(
+            x + padding.Left,
+            y + padding.Top,
+            MathF.Max(0, w - padding.Horizontal),
+            MathF.Max(0, h - padding.Vertical));
+
+        var type = node.Type.ToLowerInvariant();
+        switch (type)
+        {
+            case "column":
+                ArrangeStack(node, isRow: false, innerRect, style);
+                break;
+            case "scrollview":
+                var scrollRect = new Rect(
+                    innerRect.X,
+                    innerRect.Y,
+                    innerRect.Width,
+                    MathF.Max(innerRect.Height, node.ScrollContentHeight));
+                ArrangeStack(node, isRow: false, scrollRect, style with { Align = style.Align ?? AlignItems.Stretch });
+                node.ScrollOffsetY = Math.Clamp(node.ScrollOffsetY, 0f, node.MaxScrollY);
+                break;
+            case "row":
+                ArrangeStack(node, isRow: true, innerRect, style);
+                break;
+            case "button":
+                ArrangeStack(node, isRow: true, innerRect, style with
+                {
+                    Align = style.Align ?? AlignItems.Center,
+                    Justify = style.Justify ?? JustifyContent.Center,
+                    Gap = style.Gap ?? 6f
+                });
+                break;
+            default:
+                ArrangeBox(node, innerRect, style);
+                break;
+        }
+    }
+
+    private Size MeasureTextContent(string text, UiStyle style, float maxWidth)
+    {
+        var fontSize = style.FontSize ?? 16f;
+        var weight = style.FontWeight ?? FontWeight.Normal;
+        return _textMeasurer.MeasureText(text, fontSize, weight, style.FontFamily, maxWidth);
+    }
+
+    private Size MeasureBox(UiNode node, Size innerAvailable)
+    {
+        float maxW = 0, maxH = 0;
+        foreach (var child in node.Children)
+        {
+            var sz = Measure(child, innerAvailable);
+            maxW = MathF.Max(maxW, sz.Width);
+            maxH = MathF.Max(maxH, sz.Height);
+        }
+        return new Size(maxW, maxH);
+    }
+
+    private Size MeasureStack(UiNode node, bool isRow, Size innerAvailable, float gap)
+    {
+        if (node.Children.Count == 0)
+            return Size.Zero;
+
+        float totalMain = 0;
+        float maxCross = 0;
+        float totalFlex = 0;
+        var gapsTotal = gap * Math.Max(0, node.Children.Count - 1);
+
+        // Pass 1: measure non-flex children first
+        foreach (var child in node.Children)
+        {
+            var flex = GetEffectiveFlex(child);
+            if (flex > 0)
+            {
+                totalFlex += flex;
+                continue;
+            }
+
+            var childAvail = isRow
+                ? new Size(MathF.Max(0, innerAvailable.Width - totalMain - gapsTotal), innerAvailable.Height)
+                : new Size(innerAvailable.Width, MathF.Max(0, innerAvailable.Height - totalMain - gapsTotal));
+
+            var sz = Measure(child, childAvail);
+            totalMain += isRow ? sz.Width : sz.Height;
+            maxCross = MathF.Max(maxCross, isRow ? sz.Height : sz.Width);
+        }
+
+        // Pass 2: measure flex children with remaining space
+        if (totalFlex > 0)
+        {
+            var mainAvail = isRow ? innerAvailable.Width : innerAvailable.Height;
+            var remaining = float.IsFinite(mainAvail)
+                ? MathF.Max(0, mainAvail - totalMain - gapsTotal)
+                : 0f;
+
+            foreach (var child in node.Children)
+            {
+                var flex = GetEffectiveFlex(child);
+                if (flex <= 0)
+                    continue;
+
+                var share = remaining * (flex / totalFlex);
+                var childAvail = isRow
+                    ? new Size(share, innerAvailable.Height)
+                    : new Size(innerAvailable.Width, share);
+
+                var sz = Measure(child, childAvail);
+                totalMain += MathF.Max(share, isRow ? sz.Width : sz.Height);
+                maxCross = MathF.Max(maxCross, isRow ? sz.Height : sz.Width);
+            }
+        }
+
+        totalMain += gapsTotal;
+        return isRow ? new Size(totalMain, maxCross) : new Size(maxCross, totalMain);
+    }
+
+    private void ArrangeBox(UiNode node, Rect innerRect, UiStyle parentStyle)
+    {
+        var align = parentStyle.Align ?? AlignItems.Start;
+        var justify = parentStyle.Justify ?? JustifyContent.Start;
+
+        foreach (var child in node.Children)
+        {
+            var childStyle = child.ResolveEffectiveStyle();
+            var desired = child.DesiredSize;
+            var w = ResolveChildDimension(childStyle.Width, innerRect.Width, desired.Width, align == AlignItems.Stretch);
+            var h = ResolveChildDimension(childStyle.Height, innerRect.Height, desired.Height, align == AlignItems.Stretch);
+
+            var cx = justify switch
+            {
+                JustifyContent.Center => innerRect.X + (innerRect.Width - w) / 2f,
+                JustifyContent.End => innerRect.Right - w,
+                _ => innerRect.X
+            };
+
+            var cy = align switch
+            {
+                AlignItems.Center => innerRect.Y + (innerRect.Height - h) / 2f,
+                AlignItems.End => innerRect.Bottom - h,
+                _ => innerRect.Y
+            };
+
+            Arrange(child, new Rect(cx, cy, w, h));
+        }
+    }
+
+    private void ArrangeStack(UiNode node, bool isRow, Rect innerRect, UiStyle parentStyle)
+    {
+        var count = node.Children.Count;
+        if (count == 0)
+            return;
+
+        var gap = parentStyle.Gap ?? 0f;
+        var align = parentStyle.Align ?? AlignItems.Start;
+        var justify = parentStyle.Justify ?? JustifyContent.Start;
+
+        var mainTotal = isRow ? innerRect.Width : innerRect.Height;
+        var crossTotal = isRow ? innerRect.Height : innerRect.Width;
+        var gapsTotal = gap * Math.Max(0, count - 1);
+
+        float fixedMain = 0;
+        float totalFlex = 0;
+        var mainSizes = new float[count];
+
+        for (int i = 0; i < count; i++)
+        {
+            var child = node.Children[i];
+            var flex = GetEffectiveFlex(child);
+            if (flex > 0)
+            {
+                totalFlex += flex;
+            }
+            else
+            {
+                var childStyle = child.ResolveEffectiveStyle();
+                var desiredMain = isRow ? child.DesiredSize.Width : child.DesiredSize.Height;
+                var explicitMain = ResolveExplicitLength(isRow ? childStyle.Width : childStyle.Height, mainTotal);
+                var size = explicitMain.HasValue
+                    ? explicitMain.Value + (isRow ? (childStyle.Margin?.Horizontal ?? 0f) : (childStyle.Margin?.Vertical ?? 0f))
+                    : desiredMain;
+                mainSizes[i] = size;
+                fixedMain += size;
+            }
+        }
+
+        var remaining = MathF.Max(0, mainTotal - fixedMain - gapsTotal);
+        if (totalFlex > 0)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var flex = GetEffectiveFlex(node.Children[i]);
+                if (flex > 0)
+                    mainSizes[i] = remaining * (flex / totalFlex);
+            }
+            remaining = 0;
+        }
+
+        float cursor = isRow ? innerRect.X : innerRect.Y;
+        float stepGap = gap;
+
+        switch (justify)
+        {
+            case JustifyContent.Center:
+                cursor += remaining / 2f;
+                break;
+            case JustifyContent.End:
+                cursor += remaining;
+                break;
+            case JustifyContent.SpaceBetween when count > 1:
+                stepGap = gap + remaining / (count - 1);
+                break;
+            case JustifyContent.SpaceAround when count > 0:
+                var pad = remaining / count;
+                cursor += pad / 2f;
+                stepGap = gap + pad;
+                break;
+            case JustifyContent.SpaceEvenly when count > 0:
+                var slot = remaining / (count + 1);
+                cursor += slot;
+                stepGap = gap + slot;
+                break;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            var child = node.Children[i];
+            var childStyle = child.ResolveEffectiveStyle();
+            var childMain = mainSizes[i];
+            var desiredCross = isRow ? child.DesiredSize.Height : child.DesiredSize.Width;
+            var crossLength = isRow ? childStyle.Height : childStyle.Width;
+            var childCross = ResolveChildDimension(crossLength, crossTotal, desiredCross, align == AlignItems.Stretch);
+
+            var crossStart = isRow ? innerRect.Y : innerRect.X;
+            var crossPos = align switch
+            {
+                AlignItems.Center => crossStart + (crossTotal - childCross) / 2f,
+                AlignItems.End => crossStart + (crossTotal - childCross),
+                _ => crossStart
+            };
+
+            var childRect = isRow
+                ? new Rect(cursor, crossPos, childMain, childCross)
+                : new Rect(crossPos, cursor, childCross, childMain);
+
+            Arrange(child, childRect);
+            cursor += childMain + stepGap;
+        }
+    }
+
+    private static float GetEffectiveFlex(UiNode node)
+    {
+        var style = node.ResolveEffectiveStyle();
+        if (style.Flex.HasValue)
+            return style.Flex.Value;
+        if (node.Type.Equals("Spacer", StringComparison.OrdinalIgnoreCase) &&
+            style.Width is null && style.Height is null)
+            return 1f;
+        return 0f;
+    }
+
+    private static Thickness ResolvePadding(UiNode node, UiStyle style)
+    {
+        if (style.Padding.HasValue)
+            return style.Padding.Value;
+        if (node.Type.Equals("Button", StringComparison.OrdinalIgnoreCase))
+            return new Thickness(10f, 18f);
+        if (node.Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase))
+            return new Thickness(10f, 14f);
+        return Thickness.Zero;
+    }
+
+    private static float? ResolveExplicitLength(Length? length, float available)
+    {
+        if (!length.HasValue || length.Value.IsAuto)
+            return null;
+        if (length.Value.Unit == LengthUnit.Percent && !float.IsFinite(available))
+            return null;
+        return length.Value.Resolve(available);
+    }
+
+    private static float ResolveChildDimension(Length? explicitLen, float parentInner, float desired, bool stretch)
+    {
+        if (explicitLen.HasValue && !explicitLen.Value.IsAuto)
+            return explicitLen.Value.Resolve(parentInner, desired);
+        return stretch ? parentInner : MathF.Min(desired, parentInner);
+    }
+}

@@ -1,0 +1,160 @@
+using JsonSharp.Core.Markup;
+
+namespace JsonSharp.Core.Components;
+
+public sealed record ComponentDescriptor(
+    string Name,
+    string Description,
+    bool SupportsChildren,
+    string[] SupportedProps);
+
+public sealed class ComponentRegistry
+{
+    private readonly Dictionary<string, ComponentDescriptor> _descriptors = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ElementTemplate> _jsonComponents = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Func<ElementTemplate, ElementTemplate>> _factories = new(StringComparer.OrdinalIgnoreCase);
+
+    public ComponentRegistry()
+    {
+        RegisterBuiltIn("Column", "Vertical flex stack container.", true, ["style", "hoverStyle", "pressedStyle", "onClick"]);
+        RegisterBuiltIn("Row", "Horizontal flex stack container.", true, ["style", "hoverStyle", "pressedStyle", "onClick"]);
+        RegisterBuiltIn("Box", "Generic container/card box with background, border, padding, and alignment.", true, ["style", "hoverStyle", "pressedStyle", "onClick"]);
+        RegisterBuiltIn("Text", "Renders styled text with optional {{expression}} interpolation.", false, ["text", "style"]);
+        RegisterBuiltIn("Button", "Interactive clickable button supporting label or child elements, hoverStyle, pressedStyle, and onClick.", true, ["label", "text", "onClick", "style", "hoverStyle", "pressedStyle"]);
+        RegisterBuiltIn("TextInput", "Editable text input with focus ring, caret, placeholder, two-way 'bind', and 'onSubmit'.", false, ["bind", "placeholder", "onSubmit", "style", "hoverStyle", "focusStyle"]);
+        RegisterBuiltIn("ScrollView", "Vertically scrollable container with clipping and scrollbar.", true, ["style"]);
+        RegisterBuiltIn("Spacer", "Flexible empty space that expands (flex: 1 by default) inside Row or Column.", false, ["style"]);
+        RegisterBuiltIn("Slot", "Placeholder inside reusable components where caller children are projected.", false, []);
+    }
+
+    public IReadOnlyCollection<ComponentDescriptor> Descriptors => _descriptors.Values;
+
+    public void RegisterBuiltIn(string name, string description, bool supportsChildren, string[] supportedProps)
+    {
+        _descriptors[name] = new ComponentDescriptor(name, description, supportsChildren, supportedProps);
+    }
+
+    public void RegisterJsonComponent(string name, ElementTemplate template, string? description = null)
+    {
+        _jsonComponents[name] = template;
+        _descriptors[name] = new ComponentDescriptor(
+            name,
+            description ?? $"Custom JSON component '{name}'.",
+            SupportsChildren: true,
+            SupportedProps: ["style", "hoverStyle", "pressedStyle", "focusStyle", "onClick"]);
+    }
+
+    public void RegisterFactory(string name, Func<ElementTemplate, ElementTemplate> factory, string? description = null)
+    {
+        _factories[name] = factory;
+        _descriptors[name] = new ComponentDescriptor(
+            name,
+            description ?? $"Custom C# component '{name}'.",
+            SupportsChildren: true,
+            SupportedProps: ["style", "hoverStyle", "pressedStyle", "focusStyle", "onClick"]);
+    }
+
+    public int LoadComponentsFromDirectory(string directoryPath)
+    {
+        if (!Directory.Exists(directoryPath))
+            return 0;
+
+        int loaded = 0;
+        foreach (var file in Directory.EnumerateFiles(directoryPath, "*.jui.json", SearchOption.TopDirectoryOnly))
+        {
+            var fileName = Path.GetFileName(file);
+            var compName = fileName[..^".jui.json".Length];
+            var template = JsonMarkupParser.ParseFile(file);
+            RegisterJsonComponent(compName, template);
+            loaded++;
+        }
+
+        return loaded;
+    }
+
+    public bool TryExpandCustomComponent(
+        ElementTemplate instance,
+        out ElementTemplate expanded,
+        out bool isJsonComponent)
+    {
+        if (_factories.TryGetValue(instance.Type, out var factory))
+        {
+            expanded = factory(instance);
+            isJsonComponent = false;
+            return true;
+        }
+
+        if (_jsonComponents.TryGetValue(instance.Type, out var template))
+        {
+            var mergedDynamic = MergeDynamicStyles(template.DynamicStyle, instance.DynamicStyle);
+            var projected = ProjectSlots(template, instance.Children);
+
+            expanded = projected with
+            {
+                Id = instance.Id ?? projected.Id,
+                Key = instance.Key ?? projected.Key,
+                Style = projected.Style.Merge(instance.Style),
+                DynamicStyle = mergedDynamic,
+                HoverStyle = instance.HoverStyle ?? projected.HoverStyle,
+                PressedStyle = instance.PressedStyle ?? projected.PressedStyle,
+                FocusStyle = instance.FocusStyle ?? projected.FocusStyle,
+                OnClick = instance.OnClick ?? projected.OnClick,
+                OnSubmit = instance.OnSubmit ?? projected.OnSubmit,
+                Bind = instance.Bind ?? projected.Bind,
+                Placeholder = instance.Placeholder ?? projected.Placeholder,
+                SourceLine = instance.SourceLine ?? projected.SourceLine
+            };
+            isJsonComponent = true;
+            return true;
+        }
+
+        expanded = instance;
+        isJsonComponent = false;
+        return false;
+    }
+
+    private static ElementTemplate ProjectSlots(ElementTemplate template, IReadOnlyList<ElementTemplate> slotChildren)
+    {
+        if (template.Children.Count == 0)
+            return template;
+
+        bool changed = false;
+        var nextChildren = new List<ElementTemplate>(template.Children.Count);
+
+        foreach (var child in template.Children)
+        {
+            if (child.Type.Equals("Slot", StringComparison.OrdinalIgnoreCase))
+            {
+                changed = true;
+                if (slotChildren.Count > 0)
+                    nextChildren.AddRange(slotChildren);
+                else if (child.Children.Count > 0)
+                    nextChildren.AddRange(child.Children); // fallback slot content
+            }
+            else
+            {
+                var projected = ProjectSlots(child, slotChildren);
+                if (!ReferenceEquals(projected, child))
+                    changed = true;
+                nextChildren.Add(projected);
+            }
+        }
+
+        return changed ? template with { Children = nextChildren } : template;
+    }
+
+    private static IReadOnlyDictionary<string, string>? MergeDynamicStyles(
+        IReadOnlyDictionary<string, string>? baseDyn,
+        IReadOnlyDictionary<string, string>? overlayDyn)
+    {
+        if (baseDyn is null) return overlayDyn;
+        if (overlayDyn is null) return baseDyn;
+
+        var merged = new Dictionary<string, string>(baseDyn, StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in overlayDyn)
+            merged[kv.Key] = kv.Value;
+        return merged;
+    }
+
+    public bool IsKnownType(string type) => _descriptors.ContainsKey(type);
+}

@@ -1,0 +1,283 @@
+{
+  "$schema": "./jsonsharp.schema.json",
+  // JsonSharp v0.2 Task Dashboard — edit this file OR Views/Components/*.jui.json and save for instant hot-reload!
+  "type": "Column",
+  "style": {
+    "width": "100%",
+    "height": "100%",
+    "padding": 24,
+    "gap": 16,
+    "background": "#181825",
+    "align": "stretch"
+  },
+  "children": [
+    // Header
+    {
+      "type": "Row",
+      "style": {
+        "align": "center",
+        "justify": "space-between",
+        "padding": [14, 20],
+        "background": "#1E1E2E",
+        "borderRadius": 12,
+        "borderColor": "#313244",
+        "borderWidth": 1
+      },
+      "children": [
+        {
+          "type": "Column",
+          "style": { "gap": 3 },
+          "children": [
+            {
+              "type": "Text",
+              "text": "JsonSharp Tasks",
+              "style": { "fontSize": 22, "fontWeight": "bold", "color": "#CBA6F7" }
+            },
+            {
+              "type": "Text",
+              "text": ".NET 11 + SkiaSharp + Silk.NET  •  Components, Dynamic Styles, TextInput & ScrollView",
+              "style": { "fontSize": 12, "color": "#A6ADC8" }
+            }
+          ]
+        },
+        {
+          "type": "Button",
+          "if": "completedCount > 0",
+          "label": "Clear Done ({{completedCount}})",
+          "onClick": "ClearCompleted",
+          "style": {
+            "background": "#313244",
+            "color": "#F38BA8",
+            "padding": [8, 14],
+            "borderRadius": 8,
+            "fontSize": 13,
+            "fontWeight": "medium"
+          },
+          "hoverStyle": { "background": "#45475A" },
+          "pressedStyle": { "background": "#585B70" }
+        }
+      ]
+    },
+
+    // Reusable StatCard Components Row + Slot Demo
+    {
+      "type": "Row",
+      "style": { "gap": 12, "align": "stretch" },
+      "children": [
+        {
+          "type": "StatCard",
+          "title": "Total Tasks",
+          "value": "{{totalCount}}",
+          "accent": "#89B4FA"
+        },
+        {
+          "type": "StatCard",
+          "title": "Remaining",
+          "value": "{{activeCount}}",
+          "accent": "#F9E2AF"
+        },
+        {
+          "type": "StatCard",
+          "title": "Completed",
+          "value": "{{completedCount}} ({{progressPercent}}%)",
+          "accent": "#A6E3A1",
+          "children": [
+            // Projected into StatCard's <Slot>! Dynamic progress bar width!
+            {
+              "type": "Box",
+              "style": {
+                "width": "100%",
+                "height": 6,
+                "margin": [0, 6, 0, 0],
+                "background": "#313244",
+                "borderRadius": 3
+              },
+              "children": [
+                {
+                  "type": "Box",
+                  "style": {
+                    "width": "{{progressPercent}}%",
+                    "height": 6,
+                    "background": "#A6E3A1",
+                    "borderRadius": 3
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    // New Task TextInput + Add Button
+    {
+      "type": "Row",
+      "style": { "gap": 10, "align": "center" },
+      "children": [
+        {
+          "type": "TextInput",
+          "id": "new-task-input",
+          "bind": "newTaskText",
+          "placeholder": "Type a new task and press Enter...",
+          "onSubmit": "AddTask",
+          "style": {
+            "flex": 1,
+            "background": "#1E1E2E",
+            "color": "#CDD6F4",
+            "fontSize": 15,
+            "padding": [12, 16],
+            "borderRadius": 10
+          }
+        },
+        {
+          "type": "Button",
+          "label": "+ Add Task",
+          "onClick": "AddTask",
+          "style": {
+            "background": "#89B4FA",
+            "color": "#11111B",
+            "fontWeight": "bold",
+            "fontSize": 14,
+            "padding": [12, 20],
+            "borderRadius": 10
+          },
+          "hoverStyle": { "background": "#B4BEFE" },
+          "pressedStyle": { "background": "#74C7EC" }
+        }
+      ]
+    },
+
+    // Filter Tabs Row (Reusable FilterTab Components with Dynamic Styles)
+    {
+      "type": "Row",
+      "style": { "gap": 8, "align": "center", "justify": "space-between" },
+      "children": [
+        {
+          "type": "Row",
+          "style": { "gap": 8 },
+          "children": [
+            {
+              "type": "FilterTab",
+              "label": "All ({{totalCount}})",
+              "active": "{{filter == 'all'}}",
+              "onClick": "SetFilter('all')"
+            },
+            {
+              "type": "FilterTab",
+              "label": "Active ({{activeCount}})",
+              "active": "{{filter == 'active'}}",
+              "onClick": "SetFilter('active')"
+            },
+            {
+              "type": "FilterTab",
+              "label": "Done ({{completedCount}})",
+              "active": "{{filter == 'done'}}",
+              "onClick": "SetFilter('done')"
+            }
+          ]
+        },
+        {
+          "type": "Text",
+          "text": "Scroll wheel supported on list below",
+          "style": { "fontSize": 12, "color": "#6C7086" }
+        }
+      ]
+    },
+
+    // Scrollable Task List (ScrollView + keyed 'for' + dynamic row styles)
+    {
+      "type": "ScrollView",
+      "id": "task-scroll",
+      "style": {
+        "flex": 1,
+        "padding": 14,
+        "gap": 8,
+        "background": "#1E1E2E",
+        "borderRadius": 14,
+        "borderColor": "#313244",
+        "borderWidth": 1
+      },
+      "children": [
+        {
+          "type": "Text",
+          "if": "visibleCount == 0",
+          "text": "No tasks match this filter. Add one above!",
+          "style": { "fontSize": 14, "color": "#6C7086", "padding": 12 }
+        },
+        {
+          "type": "Row",
+          "for": "task in visibleTasks",
+          "key": "{{task.id}}",
+          "style": {
+            "padding": [12, 14],
+            "gap": 12,
+            "background": "#181825",
+            "borderRadius": 10,
+            "borderColor": "{{task.done ? '#2A3F32' : '#313244'}}",
+            "borderWidth": 1,
+            "align": "center",
+            "opacity": "{{task.done ? 0.72 : 1}}"
+          },
+          "children": [
+            {
+              "type": "Button",
+              "label": "{{task.done ? '✓' : ' '}}",
+              "onClick": "ToggleTask(task.id)",
+              "style": {
+                "width": 28,
+                "height": 28,
+                "padding": 0,
+                "borderRadius": 7,
+                "fontSize": 14,
+                "fontWeight": "bold",
+                "background": "{{task.done ? '#A6E3A1' : '#313244'}}",
+                "color": "{{task.done ? '#11111B' : '#CDD6F4'}}"
+              },
+              "hoverStyle": { "background": "#45475A" }
+            },
+            {
+              "type": "Text",
+              "text": "{{task.title}}",
+              "style": {
+                "flex": 1,
+                "fontSize": 15,
+                "color": "{{task.done ? '#7F849C' : '#CDD6F4'}}"
+              }
+            },
+            {
+              "type": "Box",
+              "style": {
+                "padding": [4, 10],
+                "background": "#313244",
+                "borderRadius": 6
+              },
+              "children": [
+                {
+                  "type": "Text",
+                  "text": "{{task.tag}}",
+                  "style": { "fontSize": 11, "color": "#BAC2DE", "fontWeight": "medium" }
+                }
+              ]
+            },
+            {
+              "type": "Button",
+              "label": "×",
+              "onClick": "DeleteTask(task.id)",
+              "style": {
+                "width": 28,
+                "height": 28,
+                "padding": 0,
+                "background": "#313244",
+                "color": "#F38BA8",
+                "fontSize": 16,
+                "fontWeight": "bold",
+                "borderRadius": 7
+              },
+              "hoverStyle": { "background": "#45475A" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

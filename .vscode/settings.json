@@ -1,0 +1,6 @@
+{
+  "files.associations": {
+    "*.jui.json": "jsonc",
+    "*.preview.json": "jsonc"
+  }
+}

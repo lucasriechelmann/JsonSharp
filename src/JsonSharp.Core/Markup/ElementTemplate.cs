@@ -1,0 +1,42 @@
+using JsonSharp.Core.Styling;
+
+namespace JsonSharp.Core.Markup;
+
+public sealed record ElementTemplate
+{
+    public required string Type { get; init; }
+    public string? Id { get; init; }
+    public string? Key { get; init; }
+    public string? If { get; init; }
+    public string? For { get; init; }
+    public string? Text { get; init; }
+    public string? Label { get; init; }
+    public string? Placeholder { get; init; }
+    public string? Bind { get; init; }
+    public string? OnClick { get; init; }
+    public string? OnSubmit { get; init; }
+    public UiStyle Style { get; init; } = UiStyle.Empty;
+    public IReadOnlyDictionary<string, string>? DynamicStyle { get; init; }
+    public UiStyle? HoverStyle { get; init; }
+    public UiStyle? PressedStyle { get; init; }
+    public UiStyle? FocusStyle { get; init; }
+    public IReadOnlyDictionary<string, string> Props { get; init; } = EmptyProps;
+    public IReadOnlyList<ElementTemplate> Children { get; init; } = [];
+    public int? SourceLine { get; init; }
+
+    private static readonly IReadOnlyDictionary<string, string> EmptyProps =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class MarkupParseException : Exception
+{
+    public string? JsonPath { get; }
+    public long? LineNumber { get; }
+
+    public MarkupParseException(string message, string? jsonPath = null, long? lineNumber = null, Exception? inner = null)
+        : base(message, inner)
+    {
+        JsonPath = jsonPath;
+        LineNumber = lineNumber;
+    }
+}

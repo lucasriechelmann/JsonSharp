@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jsonsharp.dev/schema/v0.1/jsonsharp.schema.json",
+  "title": "JsonSharp UI Markup",
+  "description": "Declarative JSONC UI markup for JsonSharp (.NET 11).",
+  "$ref": "#/$defs/element",
+  "$defs": {
+    "element": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "Column",
+            "Row",
+            "Box",
+            "Text",
+            "Button",
+            "TextInput",
+            "ScrollView",
+            "Spacer",
+            "Slot",
+            "FilterTab",
+            "StatCard"
+          ],
+          "description": "Built-in or custom component type name."
+        },
+        "id": {
+          "type": "string",
+          "description": "Optional stable element identifier."
+        },
+        "key": {
+          "type": "string",
+          "description": "Stable key expression for keyed diffing inside \u0027for\u0027 loops."
+        },
+        "if": {
+          "type": "string",
+          "description": "Vue/Angular-style conditional expression (e.g. \u0027count \u003E= 5\u0027)."
+        },
+        "for": {
+          "type": "string",
+          "description": "Loop directive: \u0027item in items\u0027 or \u0027(item, index) in items\u0027."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text content with optional {{expression}} interpolation."
+        },
+        "label": {
+          "type": "string",
+          "description": "Button label with optional {{expression}} interpolation."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Placeholder hint shown inside an empty TextInput."
+        },
+        "bind": {
+          "type": "string",
+          "description": "Two-way state binding path for TextInput (e.g. \u0027newTaskText\u0027)."
+        },
+        "onClick": {
+          "type": "string",
+          "description": "Method name or call expression on state (e.g. \u0027Increment\u0027 or \u0027Remove(item.id)\u0027)."
+        },
+        "onSubmit": {
+          "type": "string",
+          "description": "Method name or call expression invoked when pressing Enter in a TextInput."
+        },
+        "style": {
+          "$ref": "#/$defs/style"
+        },
+        "hoverStyle": {
+          "$ref": "#/$defs/style"
+        },
+        "pressedStyle": {
+          "$ref": "#/$defs/style"
+        },
+        "focusStyle": {
+          "$ref": "#/$defs/style"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/element"
+          }
+        }
+      }
+    },
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "description": "Pixel number, \u0027100%\u0027, \u0027120px\u0027, \u0027auto\u0027, or a {{expression}} binding.",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "height": {
+          "description": "Pixel number, \u0027100%\u0027, \u0027120px\u0027, \u0027auto\u0027, or a {{expression}} binding.",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "minWidth": {
+          "type": "number"
+        },
+        "minHeight": {
+          "type": "number"
+        },
+        "maxWidth": {
+          "type": "number"
+        },
+        "maxHeight": {
+          "type": "number"
+        },
+        "flex": {
+          "type": "number",
+          "description": "Flex grow factor inside Row or Column."
+        },
+        "padding": {
+          "description": "Uniform number, [vertical, horizontal], or [left, top, right, bottom].",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "maxItems": 4
+            }
+          ]
+        },
+        "margin": {
+          "description": "Uniform number, [vertical, horizontal], or [left, top, right, bottom].",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "maxItems": 4
+            }
+          ]
+        },
+        "gap": {
+          "type": "number",
+          "description": "Spacing between children in Row or Column."
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "stretch"
+          ]
+        },
+        "justify": {
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "space-between",
+            "space-around",
+            "space-evenly"
+          ]
+        },
+        "background": {
+          "type": "string",
+          "description": "Hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or named color."
+        },
+        "color": {
+          "type": "string",
+          "description": "Hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or named color."
+        },
+        "borderColor": {
+          "type": "string",
+          "description": "Hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or named color."
+        },
+        "borderWidth": {
+          "type": "number"
+        },
+        "borderRadius": {
+          "type": "number"
+        },
+        "fontSize": {
+          "type": "number"
+        },
+        "fontWeight": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "medium",
+            "semibold",
+            "bold"
+          ]
+        },
+        "textAlign": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "fontFamily": {
+          "type": "string"
+        },
+        "opacity": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

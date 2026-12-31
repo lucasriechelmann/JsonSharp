@@ -1,0 +1,164 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using JsonSharp.Core.Components;
+
+namespace JsonSharp.Core.HotReload;
+
+public static class SchemaExporter
+{
+    public static string GenerateJsonSchema(ComponentRegistry? registry = null)
+    {
+        registry ??= new ComponentRegistry();
+
+        var typeNames = new JsonArray();
+        foreach (var desc in registry.Descriptors)
+            typeNames.Add(desc.Name);
+
+        var lengthSchema = new JsonObject
+        {
+            ["description"] = "Pixel number, '100%', '120px', 'auto', or a {{expression}} binding.",
+            ["oneOf"] = new JsonArray
+            {
+                new JsonObject { ["type"] = "number" },
+                new JsonObject { ["type"] = "string" }
+            }
+        };
+
+        var numberOrExpr = new JsonObject
+        {
+            ["oneOf"] = new JsonArray
+            {
+                new JsonObject { ["type"] = "number" },
+                new JsonObject { ["type"] = "string", ["pattern"] = @"\{\{.*\}\}" }
+            }
+        };
+
+        var thicknessSchema = new JsonObject
+        {
+            ["description"] = "Uniform number, [vertical, horizontal], or [left, top, right, bottom].",
+            ["oneOf"] = new JsonArray
+            {
+                new JsonObject { ["type"] = "number" },
+                new JsonObject
+                {
+                    ["type"] = "array",
+                    ["items"] = new JsonObject { ["type"] = "number" },
+                    ["minItems"] = 1,
+                    ["maxItems"] = 4
+                }
+            }
+        };
+
+        var colorSchema = new JsonObject
+        {
+            ["type"] = "string",
+            ["description"] = "Hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or named color."
+        };
+
+        var styleDef = new JsonObject
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["properties"] = new JsonObject
+            {
+                ["width"] = lengthSchema.DeepClone(),
+                ["height"] = lengthSchema.DeepClone(),
+                ["minWidth"] = new JsonObject { ["type"] = "number" },
+                ["minHeight"] = new JsonObject { ["type"] = "number" },
+                ["maxWidth"] = new JsonObject { ["type"] = "number" },
+                ["maxHeight"] = new JsonObject { ["type"] = "number" },
+                ["flex"] = new JsonObject { ["type"] = "number", ["description"] = "Flex grow factor inside Row or Column." },
+                ["padding"] = thicknessSchema.DeepClone(),
+                ["margin"] = thicknessSchema.DeepClone(),
+                ["gap"] = new JsonObject { ["type"] = "number", ["description"] = "Spacing between children in Row or Column." },
+                ["align"] = new JsonObject
+                {
+                    ["type"] = "string",
+                    ["enum"] = new JsonArray("start", "center", "end", "stretch")
+                },
+                ["justify"] = new JsonObject
+                {
+                    ["type"] = "string",
+                    ["enum"] = new JsonArray("start", "center", "end", "space-between", "space-around", "space-evenly")
+                },
+                ["background"] = colorSchema.DeepClone(),
+                ["color"] = colorSchema.DeepClone(),
+                ["borderColor"] = colorSchema.DeepClone(),
+                ["borderWidth"] = new JsonObject { ["type"] = "number" },
+                ["borderRadius"] = new JsonObject { ["type"] = "number" },
+                ["fontSize"] = new JsonObject { ["type"] = "number" },
+                ["fontWeight"] = new JsonObject
+                {
+                    ["type"] = "string",
+                    ["enum"] = new JsonArray("normal", "medium", "semibold", "bold")
+                },
+                ["textAlign"] = new JsonObject
+                {
+                    ["type"] = "string",
+                    ["enum"] = new JsonArray("left", "center", "right")
+                },
+                ["fontFamily"] = new JsonObject { ["type"] = "string" },
+                ["opacity"] = numberOrExpr.DeepClone()
+            }
+        };
+
+        var elementDef = new JsonObject
+        {
+            ["type"] = "object",
+            ["required"] = new JsonArray("type"),
+            ["properties"] = new JsonObject
+            {
+                ["$schema"] = new JsonObject { ["type"] = "string" },
+                ["type"] = new JsonObject
+                {
+                    ["type"] = "string",
+                    ["enum"] = typeNames,
+                    ["description"] = "Built-in or custom component type name."
+                },
+                ["id"] = new JsonObject { ["type"] = "string", ["description"] = "Optional stable element identifier." },
+                ["key"] = new JsonObject { ["type"] = "string", ["description"] = "Stable key expression for keyed diffing inside 'for' loops." },
+                ["if"] = new JsonObject { ["type"] = "string", ["description"] = "Vue/Angular-style conditional expression (e.g. 'count >= 5')." },
+                ["for"] = new JsonObject { ["type"] = "string", ["description"] = "Loop directive: 'item in items' or '(item, index) in items'." },
+                ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text content with optional {{expression}} interpolation." },
+                ["label"] = new JsonObject { ["type"] = "string", ["description"] = "Button label with optional {{expression}} interpolation." },
+                ["placeholder"] = new JsonObject { ["type"] = "string", ["description"] = "Placeholder hint shown inside an empty TextInput." },
+                ["bind"] = new JsonObject { ["type"] = "string", ["description"] = "Two-way state binding path for TextInput (e.g. 'newTaskText')." },
+                ["onClick"] = new JsonObject { ["type"] = "string", ["description"] = "Method name or call expression on state (e.g. 'Increment' or 'Remove(item.id)')." },
+                ["onSubmit"] = new JsonObject { ["type"] = "string", ["description"] = "Method name or call expression invoked when pressing Enter in a TextInput." },
+                ["style"] = new JsonObject { ["$ref"] = "#/$defs/style" },
+                ["hoverStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
+                ["pressedStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
+                ["focusStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
+                ["children"] = new JsonObject
+                {
+                    ["type"] = "array",
+                    ["items"] = new JsonObject { ["$ref"] = "#/$defs/element" }
+                }
+            }
+        };
+
+        var root = new JsonObject
+        {
+            ["$schema"] = "https://json-schema.org/draft/2020-12/schema",
+            ["$id"] = "https://jsonsharp.dev/schema/v0.1/jsonsharp.schema.json",
+            ["title"] = "JsonSharp UI Markup",
+            ["description"] = "Declarative JSONC UI markup for JsonSharp (.NET 11).",
+            ["$ref"] = "#/$defs/element",
+            ["$defs"] = new JsonObject
+            {
+                ["element"] = elementDef,
+                ["style"] = styleDef
+            }
+        };
+
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    public static void WriteSchemaToFile(string path, ComponentRegistry? registry = null)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+        File.WriteAllText(path, GenerateJsonSchema(registry));
+    }
+}

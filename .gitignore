@@ -1,0 +1,15 @@
+# .NET build artifacts
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+
+# Generated VSIX packages (rebuilt by tools/vscode-jsonsharp/install.sh)
+*.vsix
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
