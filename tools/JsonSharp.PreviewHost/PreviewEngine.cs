@@ -20,6 +20,7 @@ public sealed record PreviewRequest
     public int Width { get; init; } = 960;
     public int Height { get; init; } = 720;
     public float Scale { get; init; } = 1.0f;
+    public string? ThemePalette { get; init; }
 }
 
 public sealed record BoundsDto(float X, float Y, float Width, float Height);
@@ -90,6 +91,8 @@ public sealed class PreviewEngine : IDisposable
             var registry = new ComponentRegistry();
             LoadSiblingComponents(request.FilePath, registry, loadedComponents);
 
+            var theme = LoadSiblingTheme(request.FilePath, request.ThemePalette);
+
             // Resolve mock state: explicit request JSON > sibling *.preview.json > empty dict
             if (string.IsNullOrWhiteSpace(resolvedMockJson))
                 resolvedMockJson = TryReadSiblingPreviewState(request.FilePath);
@@ -100,7 +103,7 @@ public sealed class PreviewEngine : IDisposable
 
             var template = JsonMarkupParser.Parse(request.Markup);
             var reconciler = new TreeReconciler(registry);
-            var reconciled = reconciler.Reconcile(template, state, previousRoot: null);
+            var reconciled = reconciler.Reconcile(template, state, previousRoot: null, theme);
 
             var layout = new LayoutEngine(_textMeasurer);
             layout.ComputeLayout(reconciled.Root, new Size(width, height));
@@ -159,6 +162,29 @@ public sealed class PreviewEngine : IDisposable
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 95);
         return Convert.ToBase64String(data.ToArray());
+    }
+
+    private static UiTheme LoadSiblingTheme(string? filePath, string? palette)
+    {
+        if (!string.IsNullOrWhiteSpace(filePath))
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+            while (!string.IsNullOrEmpty(dir))
+            {
+                var candidate = Path.Combine(dir, "theme.json");
+                if (File.Exists(candidate))
+                    return UiTheme.LoadFromFile(candidate, palette);
+                var parent = Path.GetDirectoryName(dir);
+                if (parent == dir || Path.GetFileName(dir).Equals("Views", StringComparison.OrdinalIgnoreCase))
+                    break;
+                dir = parent;
+            }
+        }
+
+        var theme = UiTheme.CreateDefault();
+        if (!string.IsNullOrWhiteSpace(palette))
+            theme.ActivePalette = palette;
+        return theme;
     }
 
     private static void LoadSiblingComponents(string? filePath, ComponentRegistry registry, List<string> loaded)

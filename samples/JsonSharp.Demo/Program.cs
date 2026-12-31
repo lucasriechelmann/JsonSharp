@@ -1,29 +1,34 @@
 ﻿using JsonSharp.Core;
+using JsonSharp.Core.Styling;
 using JsonSharp.Demo;
 using JsonSharp.Skia;
 
-// Locate the editable source Views/app.jui.json when running via `dotnet run` so hot-reload
-// watches both app.jui.json and Views/Components/*.jui.json.
 var devViewPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Views", "app.jui.json"));
 var viewPath = File.Exists(devViewPath)
     ? devViewPath
     : Path.Combine(AppContext.BaseDirectory, "Views", "app.jui.json");
 
+var themePath = Path.Combine(Path.GetDirectoryName(viewPath)!, "theme.json");
+var theme = File.Exists(themePath) ? UiTheme.LoadFromFile(themePath) : UiTheme.CreateDefault();
+
 var state = new DemoState();
 
-// Pass `--compiled` to run the Roslyn source-generated views + components (zero runtime JSON parsing).
+// Pass `--compiled` to run the zero-reflection, Roslyn source-generated typed $model view!
 using var session = args.Contains("--compiled", StringComparer.OrdinalIgnoreCase)
-    ? new UiSession(
-        GeneratedViews.AppView.CreateTemplate(),
+    ? UiSession.FromCompiled(
+        GeneratedViews.AppView.CreateCompiledBuilder(),
         state,
-        GeneratedViews.GeneratedComponentRegistrar.RegisterAll())
-    : UiSession.FromFile(viewPath, state, enableHotReload: true, writeJsonSchema: true);
+        GeneratedViews.GeneratedComponentRegistrar.RegisterAll(),
+        theme)
+    : UiSession.FromFile(viewPath, state, enableHotReload: true, writeJsonSchema: true, theme: theme);
 
 using var app = new SkiaApp(session, new SkiaWindowOptions
 {
-    Title = "JsonSharp Tasks — .NET 11 + SkiaSharp + Silk.NET",
-    Width = 960,
-    Height = 720
+    Title = args.Contains("--compiled", StringComparer.OrdinalIgnoreCase)
+        ? "JsonSharp Tasks (Zero-Reflection Compiled $model) — .NET 11 + SkiaSharp"
+        : "JsonSharp Tasks (Live Hot-Reload) — .NET 11 + SkiaSharp + Silk.NET",
+    Width = 980,
+    Height = 740
 });
 
 app.Run();

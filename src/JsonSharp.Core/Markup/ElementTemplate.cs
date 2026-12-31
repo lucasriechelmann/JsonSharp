@@ -5,6 +5,7 @@ namespace JsonSharp.Core.Markup;
 public sealed record ElementTemplate
 {
     public required string Type { get; init; }
+    public string? ModelType { get; init; }
     public string? Id { get; init; }
     public string? Key { get; init; }
     public string? If { get; init; }
@@ -15,11 +16,17 @@ public sealed record ElementTemplate
     public string? Bind { get; init; }
     public string? OnClick { get; init; }
     public string? OnSubmit { get; init; }
+    public float? Min { get; init; }
+    public float? Max { get; init; }
+    public float? Step { get; init; }
     public UiStyle Style { get; init; } = UiStyle.Empty;
     public IReadOnlyDictionary<string, string>? DynamicStyle { get; init; }
     public UiStyle? HoverStyle { get; init; }
+    public IReadOnlyDictionary<string, string>? DynamicHoverStyle { get; init; }
     public UiStyle? PressedStyle { get; init; }
+    public IReadOnlyDictionary<string, string>? DynamicPressedStyle { get; init; }
     public UiStyle? FocusStyle { get; init; }
+    public IReadOnlyDictionary<string, string>? DynamicFocusStyle { get; init; }
     public IReadOnlyDictionary<string, string> Props { get; init; } = EmptyProps;
     public IReadOnlyList<ElementTemplate> Children { get; init; } = [];
     public int? SourceLine { get; init; }

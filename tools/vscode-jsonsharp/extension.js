@@ -156,6 +156,7 @@ class VisualizerPanelManager {
     this.panel = null;
     this.currentDocUri = null;
     this.viewport = { width: 960, height: 720, scale: 1.0 };
+    this.themePalette = 'dark';
     this.customMockState = null;
     this.debounceTimer = null;
     this.lastRenderSeq = 0;
@@ -207,6 +208,10 @@ class VisualizerPanelManager {
               ? msg.json
               : null;
             this.scheduleRender(80);
+            break;
+          case 'theme':
+            this.themePalette = msg.palette === 'light' ? 'light' : 'dark';
+            this.scheduleRender(30);
             break;
           case 'jumpToLine':
             await this.jumpToSourceLine(Number(msg.line));
@@ -271,7 +276,8 @@ class VisualizerPanelManager {
         mockStateJson: this.customMockState,
         width: this.viewport.width,
         height: this.viewport.height,
-        scale: this.viewport.scale
+        scale: this.viewport.scale,
+        themePalette: this.themePalette
       }, workspaceRoot);
 
       if (seq !== this.lastRenderSeq || !this.panel) return;

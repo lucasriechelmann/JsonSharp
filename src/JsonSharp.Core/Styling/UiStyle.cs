@@ -30,6 +30,8 @@ public sealed record UiStyle
     public TextAlign? TextAlign { get; init; }
     public string? FontFamily { get; init; }
     public float? Opacity { get; init; }
+    public BoxShadow? Shadow { get; init; }
+    public IReadOnlyDictionary<string, float>? Transitions { get; init; }
 
     public UiStyle Merge(UiStyle? overlay)
     {
@@ -60,6 +62,8 @@ public sealed record UiStyle
             TextAlign = overlay.TextAlign ?? TextAlign,
             FontFamily = overlay.FontFamily ?? FontFamily,
             Opacity = overlay.Opacity ?? Opacity,
+            Shadow = overlay.Shadow ?? Shadow,
+            Transitions = overlay.Transitions ?? Transitions,
         };
     }
 

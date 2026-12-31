@@ -17,15 +17,17 @@ JsonSharp explores what happens when your UI markup is pure JSON with comments &
   - `State<T>` signals for automatic invalidation, plus plain C# property support
   - Virtual `UiNode` reconciler that preserves focus, hover, press, caret, and scroll offsets across updates
 - **Flexbox-Lite Layout & GPU Rendering (`SkiaSharp` + `Silk.NET`)**
-  - 2-pass `Measure` / `Arrange` layout engine (`Column`, `Row`, `Box`, `Text`, `Button`, `TextInput`, `ScrollView`, `Spacer`, `Slot`)
-  - OpenGL + SkiaSharp hardware-accelerated canvas with HiDPI scaling, dirty-flag rendering (0% idle GPU), and Unicode font fallback
+  - 2-pass `Measure` / `Arrange` layout engine (`Column`, `Row`, `Box`, `Text`, `Button`, `TextInput`, `Toggle`, `Slider`, `ScrollView`, `Spacer`, `Slot`)
+  - OpenGL + SkiaSharp hardware-accelerated canvas with HiDPI scaling, GPU Gaussian drop shadows (`shadow`), smooth cubic ease-out `transition` animations (0% idle GPU), native OS cursors, and Unicode font fallback
+- **Design Tokens & Light/Dark Themes (`theme.json`)**
+  - Reference semantic tokens (`@bg`, `@surface`, `@accent`, `@text`, `@shadow`) anywhere in static or dynamic styles and switch themes live in both the desktop app and the VS Code Visualizer
 - **Reusable Multi-File Components**
   - Drop `*.jui.json` components into `Views/Components/` with typed props and `{ "type": "Slot" }` child projection
 - **Live Hot-Reload & JSON Schema DX**
   - Watches both the main view and `Components/*.jui.json`, preserving live C# state on save, with an in-window error overlay if you save invalid JSON
   - Automatically generates `jsonsharp.schema.json` from registered components
-- **Roslyn Incremental Source Generator (`JsonSharp.Generators`)**
-  - Compiles `.jui.json` views and components into `GeneratedViews.*` C# builders at build time with compile-time diagnostics (`JSUI001`–`JSUI003`)
+- **Zero-Reflection Strongly-Typed Roslyn Source Generator (`JsonSharp.Generators`)**
+  - Declare `"$model": "YourNamespace.YourState"` in `.jui.json` to compile views & components into zero-reflection typed C# builders (`GeneratedViews.<Name>View.CreateCompiledBuilder()`) with compile-time diagnostics (`JSUI001`–`JSUI005`) catching unknown properties and methods at build time
 - **Pixel-Accurate IDE Visualizers (VS Code & Visual Studio)**
   - Shared headless SkiaSharp sidecar (`tools/JsonSharp.PreviewHost`) powering live preview, layout box inspection, node tree, click-to-source line navigation, and mock state editing
 

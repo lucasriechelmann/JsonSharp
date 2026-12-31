@@ -157,6 +157,7 @@
     </select>
     <button id="inspectBtn" class="active" title="Toggle Box-Model Inspector">Inspect</button>
     <button id="sidebarBtn" class="active" title="Toggle Node Tree & Properties">Tree</button>
+    <button id="themeBtn" title="Switch Dark / Light Design Tokens">Theme: Dark</button>
     <button id="mockBtn" title="Edit Mock Preview JSON State">Mock JSON</button>
     <button id="refreshBtn" title="Force Re-Render">↻</button>
     <span class="spacer"></span>
@@ -211,6 +212,7 @@
   const zoomSelect = document.getElementById('zoomSelect');
   const inspectBtn = document.getElementById('inspectBtn');
   const sidebarBtn = document.getElementById('sidebarBtn');
+  const themeBtn = document.getElementById('themeBtn');
   const mockBtn = document.getElementById('mockBtn');
   const refreshBtn = document.getElementById('refreshBtn');
   const compBadge = document.getElementById('compBadge');
@@ -238,6 +240,7 @@
   let logicalHeight = 720;
   let currentZoom = 1.0;
   let inspectEnabled = true;
+  let themePalette = 'dark';
   let selectedNode = null;
   let mockEditedByUser = false;
 
@@ -435,6 +438,12 @@
     sidebar.classList.toggle('hidden');
     sidebarBtn.classList.toggle('active', !sidebar.classList.contains('hidden'));
     applyZoom();
+  });
+
+  themeBtn.addEventListener('click', () => {
+    themePalette = themePalette === 'dark' ? 'light' : 'dark';
+    themeBtn.textContent = themePalette === 'dark' ? 'Theme: Dark' : 'Theme: Light';
+    vscode.postMessage({ type: 'theme', palette: themePalette });
   });
 
   mockBtn.addEventListener('click', () => {

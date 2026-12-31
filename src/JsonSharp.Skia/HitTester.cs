@@ -2,17 +2,24 @@ using JsonSharp.Core.Layout;
 
 namespace JsonSharp.Skia;
 
-public readonly record struct PointerUpdateResult(bool PaintDirty, bool LayoutDirty, UiNode? ClickedNode = null);
+public readonly record struct PointerUpdateResult(
+    bool PaintDirty,
+    bool LayoutDirty,
+    UiNode? ClickedNode = null,
+    UiNode? DraggedSlider = null,
+    float SliderRatio = 0f);
 
 public sealed class HitTester
 {
     private UiNode? _hovered;
     private UiNode? _pressed;
     private UiNode? _focused;
+    private UiNode? _draggingSlider;
 
     public UiNode? HoveredNode => _hovered;
     public UiNode? PressedNode => _pressed;
     public UiNode? FocusedNode => _focused;
+    public UiNode? DraggingSlider => _draggingSlider;
 
     public static UiNode? HitTestInteractive(UiNode? node, float x, float y)
     {
@@ -50,6 +57,12 @@ public sealed class HitTester
 
     public PointerUpdateResult OnPointerMove(UiNode? root, float x, float y)
     {
+        if (_draggingSlider is not null)
+        {
+            var ratio = ComputeSliderRatio(_draggingSlider, x);
+            return new PointerUpdateResult(true, false, DraggedSlider: _draggingSlider, SliderRatio: ratio);
+        }
+
         var hit = HitTestInteractive(root, x, y);
         if (ReferenceEquals(hit, _hovered))
             return default;
@@ -126,6 +139,15 @@ public sealed class HitTester
         if (hit is null)
             return new PointerUpdateResult(paintDirty, layoutDirty);
 
+        if (hit.IsSlider)
+        {
+            _draggingSlider = hit;
+            _pressed = hit;
+            hit.IsPressed = true;
+            var ratio = ComputeSliderRatio(hit, x);
+            return new PointerUpdateResult(true, layoutDirty, DraggedSlider: hit, SliderRatio: ratio);
+        }
+
         var before = hit.ResolveEffectiveStyle();
         hit.IsPressed = true;
         _pressed = hit;
@@ -142,6 +164,14 @@ public sealed class HitTester
 
     public PointerUpdateResult OnPointerUp(UiNode? root, float x, float y)
     {
+        if (_draggingSlider is not null)
+        {
+            _draggingSlider.IsPressed = false;
+            _draggingSlider = null;
+            _pressed = null;
+            return new PointerUpdateResult(true, false);
+        }
+
         if (_pressed is null)
             return default;
 
@@ -158,6 +188,14 @@ public sealed class HitTester
         var paintDirty = before != after;
         var layoutDirty = paintDirty && !before.LayoutEquals(after);
         return new PointerUpdateResult(paintDirty, layoutDirty, clicked);
+    }
+
+    private static float ComputeSliderRatio(UiNode slider, float x)
+    {
+        const float thumbR = 9f;
+        var left = slider.Bounds.X + thumbR;
+        var usable = MathF.Max(1f, slider.Bounds.Width - thumbR * 2f);
+        return Math.Clamp((x - left) / usable, 0f, 1f);
     }
 
     public bool ClearFocus()

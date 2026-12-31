@@ -46,6 +46,7 @@ public static class JsonMarkupParser
             throw new MarkupParseException($"Expected JSON object for UI element at '{path}', found {el.ValueKind}.", path);
 
         string? type = null;
+        string? modelType = null;
         string? id = null;
         string? key = null;
         string? ifExpr = null;
@@ -56,11 +57,17 @@ public static class JsonMarkupParser
         string? bind = null;
         string? onClick = null;
         string? onSubmit = null;
+        float? min = null;
+        float? max = null;
+        float? step = null;
         UiStyle style = UiStyle.Empty;
         Dictionary<string, string>? dynamicStyle = null;
         UiStyle? hoverStyle = null;
+        Dictionary<string, string>? dynamicHoverStyle = null;
         UiStyle? pressedStyle = null;
+        Dictionary<string, string>? dynamicPressedStyle = null;
         UiStyle? focusStyle = null;
+        Dictionary<string, string>? dynamicFocusStyle = null;
         List<ElementTemplate>? children = null;
         Dictionary<string, string>? extraProps = null;
 
@@ -71,6 +78,9 @@ public static class JsonMarkupParser
             {
                 case "$schema":
                 case "$comment":
+                    break;
+                case "$model":
+                    modelType = ExpectString(prop.Value, propPath);
                     break;
                 case "type":
                     type = ExpectString(prop.Value, propPath);
@@ -99,6 +109,15 @@ public static class JsonMarkupParser
                 case "bind":
                     bind = ExpectString(prop.Value, propPath);
                     break;
+                case "min":
+                    min = ParseFloat(prop.Value, propPath);
+                    break;
+                case "max":
+                    max = ParseFloat(prop.Value, propPath);
+                    break;
+                case "step":
+                    step = ParseFloat(prop.Value, propPath);
+                    break;
                 case "onclick":
                     onClick = ExpectString(prop.Value, propPath);
                     break;
@@ -109,13 +128,13 @@ public static class JsonMarkupParser
                     (style, dynamicStyle) = ParseStyleWithDynamic(prop.Value, propPath);
                     break;
                 case "hoverstyle":
-                    hoverStyle = ParseStyle(prop.Value, propPath);
+                    (hoverStyle, dynamicHoverStyle) = ParseStyleWithDynamic(prop.Value, propPath);
                     break;
                 case "pressedstyle":
-                    pressedStyle = ParseStyle(prop.Value, propPath);
+                    (pressedStyle, dynamicPressedStyle) = ParseStyleWithDynamic(prop.Value, propPath);
                     break;
                 case "focusstyle":
-                    focusStyle = ParseStyle(prop.Value, propPath);
+                    (focusStyle, dynamicFocusStyle) = ParseStyleWithDynamic(prop.Value, propPath);
                     break;
                 case "children":
                     if (prop.Value.ValueKind != JsonValueKind.Array)
@@ -143,6 +162,7 @@ public static class JsonMarkupParser
         return new ElementTemplate
         {
             Type = type,
+            ModelType = modelType,
             Id = id,
             Key = key,
             If = ifExpr,
@@ -153,11 +173,17 @@ public static class JsonMarkupParser
             Bind = bind,
             OnClick = onClick,
             OnSubmit = onSubmit,
+            Min = min,
+            Max = max,
+            Step = step,
             Style = style,
             DynamicStyle = dynamicStyle,
             HoverStyle = hoverStyle,
+            DynamicHoverStyle = dynamicHoverStyle,
             PressedStyle = pressedStyle,
+            DynamicPressedStyle = dynamicPressedStyle,
             FocusStyle = focusStyle,
+            DynamicFocusStyle = dynamicFocusStyle,
             Props = extraProps ?? (IReadOnlyDictionary<string, string>)new Dictionary<string, string>(),
             Children = children ?? [],
             SourceLine = lineMap.TryGetValue(path, out var srcLine) ? srcLine : null
@@ -277,6 +303,8 @@ public static class JsonMarkupParser
         FontWeight? fontWeight = null;
         TextAlign? textAlign = null;
         string? fontFamily = null;
+        BoxShadow? shadow = null;
+        Dictionary<string, float>? transitions = null;
         Dictionary<string, string>? dynamic = null;
 
         foreach (var prop in el.EnumerateObject())
@@ -287,11 +315,13 @@ public static class JsonMarkupParser
             if (!IsKnownStyleProperty(lower))
                 throw new MarkupParseException($"Unknown style property '{prop.Name}' at '{p}'.", p);
 
-            // Allow Vue/Angular-style {{expr}} inside any style property string!
+            // Allow Vue/Angular-style {{expr}} or @themeToken inside any style property string!
             if (prop.Value.ValueKind == JsonValueKind.String)
             {
                 var strVal = prop.Value.GetString() ?? string.Empty;
-                if (strVal.Contains("{{", StringComparison.Ordinal))
+                if (strVal.Contains("{{", StringComparison.Ordinal) ||
+                    strVal.TrimStart().StartsWith('@') ||
+                    ((lower is "shadow" or "boxshadow") && strVal.Contains('@')))
                 {
                     dynamic ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                     dynamic[lower] = strVal;
@@ -324,6 +354,9 @@ public static class JsonMarkupParser
                 case "textalign": textAlign = ParseTextAlign(prop.Value, p); break;
                 case "fontfamily": fontFamily = ExpectString(prop.Value, p); break;
                 case "opacity": opacity = ParseFloat(prop.Value, p); break;
+                case "shadow":
+                case "boxshadow": shadow = ParseShadow(prop.Value, p, ref dynamic); break;
+                case "transition": transitions = ParseTransitions(prop.Value, p); break;
             }
         }
 
@@ -350,17 +383,71 @@ public static class JsonMarkupParser
             FontWeight = fontWeight,
             TextAlign = textAlign,
             FontFamily = fontFamily,
-            Opacity = opacity
+            Opacity = opacity,
+            Shadow = shadow,
+            Transitions = transitions
         };
 
         return (staticStyle, dynamic);
+    }
+
+    private static BoxShadow? ParseShadow(JsonElement el, string path, ref Dictionary<string, string>? dynamic)
+    {
+        if (el.ValueKind == JsonValueKind.String)
+        {
+            var raw = el.GetString() ?? string.Empty;
+            if (BoxShadow.TryParse(raw, null, out var parsed))
+                return parsed;
+            throw new MarkupParseException($"Invalid shadow '{raw}' at '{path}'. Expected 'x y blur #color'.", path);
+        }
+
+        if (el.ValueKind == JsonValueKind.Object)
+        {
+            float x = 0, y = 4, blur = 12;
+            string colorStr = "#00000055";
+            foreach (var p in el.EnumerateObject())
+            {
+                switch (p.Name.ToLowerInvariant())
+                {
+                    case "x": case "offsetx": x = ParseFloat(p.Value, path); break;
+                    case "y": case "offsety": y = ParseFloat(p.Value, path); break;
+                    case "blur": blur = ParseFloat(p.Value, path); break;
+                    case "color": colorStr = ExpectString(p.Value, path); break;
+                }
+            }
+            if (colorStr.StartsWith('@') || colorStr.Contains("{{", StringComparison.Ordinal))
+            {
+                dynamic ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                dynamic["shadow"] = $"{x.ToString(System.Globalization.CultureInfo.InvariantCulture)} {y.ToString(System.Globalization.CultureInfo.InvariantCulture)} {blur.ToString(System.Globalization.CultureInfo.InvariantCulture)} {colorStr}";
+                return null;
+            }
+            if (UiColor.TryParse(colorStr, out var c))
+                return new BoxShadow(x, y, blur, c);
+            throw new MarkupParseException($"Invalid shadow color '{colorStr}' at '{path}'.", path);
+        }
+
+        throw new MarkupParseException($"Expected object or string for shadow at '{path}'.", path);
+    }
+
+    private static Dictionary<string, float> ParseTransitions(JsonElement el, string path)
+    {
+        if (el.ValueKind != JsonValueKind.Object)
+            throw new MarkupParseException($"Expected object for transition at '{path}'.", path);
+
+        var dict = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        foreach (var prop in el.EnumerateObject())
+        {
+            dict[prop.Name.ToLowerInvariant()] = ParseFloat(prop.Value, $"{path}.{prop.Name}");
+        }
+        return dict;
     }
 
     private static bool IsKnownStyleProperty(string lower) => lower is
         "width" or "height" or "minwidth" or "minheight" or "maxwidth" or "maxheight" or "flex" or
         "padding" or "margin" or "gap" or "align" or "justify" or
         "background" or "backgroundcolor" or "color" or "bordercolor" or "borderwidth" or "borderradius" or
-        "fontsize" or "fontweight" or "textalign" or "fontfamily" or "opacity";
+        "fontsize" or "fontweight" or "textalign" or "fontfamily" or "opacity" or
+        "shadow" or "boxshadow" or "transition";
 
     private static string ExpectString(JsonElement el, string path)
     {

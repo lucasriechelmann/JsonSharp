@@ -30,7 +30,7 @@ public sealed class SkiaRenderer
 
     private void RenderNode(SKCanvas canvas, UiNode node, float parentOpacity, bool caretVisible)
     {
-        var style = node.ResolveEffectiveStyle();
+        var style = node.ResolveRenderStyle();
         var opacity = Math.Clamp(parentOpacity * (style.Opacity ?? 1f), 0f, 1f);
         if (opacity <= 0.001f)
             return;
@@ -39,6 +39,37 @@ public sealed class SkiaRenderer
         var bounds = node.Bounds;
         var rect = new SKRect(bounds.X, bounds.Y, bounds.Right, bounds.Bottom);
         var radius = style.BorderRadius ?? (type is "button" or "textinput" ? 8f : 0f);
+
+        if (type == "toggle")
+        {
+            DrawToggle(canvas, node, rect, style, opacity);
+            return;
+        }
+
+        if (type == "slider")
+        {
+            DrawSlider(canvas, node, rect, style, opacity);
+            return;
+        }
+
+        // Drop shadow (GPU Gaussian blur)
+        if (style.Shadow.HasValue && style.Shadow.Value.Color.A > 0)
+        {
+            var sh = style.Shadow.Value;
+            var sigma = MathF.Max(0.5f, sh.Blur / 2f);
+            using var filter = SKImageFilter.CreateDropShadowOnly(sh.OffsetX, sh.OffsetY, sigma, sigma, ToSkColor(sh.Color, opacity));
+            using var shadowPaint = new SKPaint
+            {
+                Color = ToSkColor(sh.Color, opacity),
+                Style = SKPaintStyle.Fill,
+                IsAntialias = true,
+                ImageFilter = filter
+            };
+            if (radius > 0f)
+                canvas.DrawRoundRect(rect, radius, radius, shadowPaint);
+            else
+                canvas.DrawRect(rect, shadowPaint);
+        }
 
         // Background fill
         var bg = style.Background;
@@ -262,6 +293,78 @@ public sealed class SkiaRenderer
         }
 
         canvas.RestoreToCount(saveCount);
+    }
+
+    private void DrawToggle(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        const float trackW = 46f;
+        const float trackH = 24f;
+        const float knobR = 9f;
+
+        var t = Math.Clamp(node.ToggleProgress, 0f, 1f);
+        var trackY = rect.Top + (rect.Height - trackH) / 2f;
+        var trackRect = new SKRect(rect.Left, trackY, rect.Left + trackW, trackY + trackH);
+
+        var onColor = style.Background ?? new UiColor(137, 180, 250);
+        var offColor = style.BorderColor ?? new UiColor(69, 71, 90);
+        var trackColor = new UiColor(
+            (byte)(offColor.R + (onColor.R - offColor.R) * t),
+            (byte)(offColor.G + (onColor.G - offColor.G) * t),
+            (byte)(offColor.B + (onColor.B - offColor.B) * t),
+            255);
+
+        using var trackPaint = new SKPaint
+        {
+            Color = ToSkColor(trackColor, opacity),
+            Style = SKPaintStyle.Fill,
+            IsAntialias = true
+        };
+        canvas.DrawRoundRect(trackRect, trackH / 2f, trackH / 2f, trackPaint);
+
+        var knobCx = trackRect.Left + 3f + knobR + (trackW - 6f - knobR * 2f) * t;
+        var knobCy = trackRect.MidY;
+        using var knobPaint = new SKPaint
+        {
+            Color = ToSkColor(UiColor.White, opacity),
+            Style = SKPaintStyle.Fill,
+            IsAntialias = true
+        };
+        canvas.DrawCircle(knobCx, knobCy, knobR, knobPaint);
+
+        if (!string.IsNullOrEmpty(node.Label))
+        {
+            var labelRect = new SKRect(trackRect.Right + 10f, rect.Top, rect.Right, rect.Bottom);
+            DrawTextBlock(canvas, node.Label, labelRect, style, opacity, defaultColor: UiColor.White, centerVertically: true);
+        }
+    }
+
+    private void DrawSlider(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        const float thumbR = 9f;
+        const float trackH = 6f;
+
+        var left = rect.Left + thumbR;
+        var right = MathF.Max(left + 1f, rect.Right - thumbR);
+        var midY = rect.MidY;
+        var range = MathF.Max(0.0001f, node.Max - node.Min);
+        var ratio = Math.Clamp((node.NumericValue - node.Min) / range, 0f, 1f);
+        var thumbX = left + (right - left) * ratio;
+
+        var trackBg = style.BorderColor ?? new UiColor(49, 50, 68);
+        var accent = style.Background ?? new UiColor(137, 180, 250);
+
+        using var trackPaint = new SKPaint { Color = ToSkColor(trackBg, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+        canvas.DrawRoundRect(new SKRect(left, midY - trackH / 2f, right, midY + trackH / 2f), trackH / 2f, trackH / 2f, trackPaint);
+
+        using var fillPaint = new SKPaint { Color = ToSkColor(accent, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+        canvas.DrawRoundRect(new SKRect(left, midY - trackH / 2f, thumbX, midY + trackH / 2f), trackH / 2f, trackH / 2f, fillPaint);
+
+        using var shadowFilter = SKImageFilter.CreateDropShadowOnly(0, 2, 3, 3, new SKColor(0, 0, 0, (byte)(110 * opacity)));
+        using var shadowPaint = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Fill, IsAntialias = true, ImageFilter = shadowFilter };
+        canvas.DrawCircle(thumbX, midY, node.IsPressed ? thumbR + 1.5f : thumbR, shadowPaint);
+
+        using var thumbPaint = new SKPaint { Color = ToSkColor(UiColor.White, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+        canvas.DrawCircle(thumbX, midY, node.IsPressed ? thumbR + 1.5f : thumbR, thumbPaint);
     }
 
     private void DrawTextBlock(

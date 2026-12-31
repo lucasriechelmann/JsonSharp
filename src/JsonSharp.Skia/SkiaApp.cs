@@ -255,7 +255,11 @@ public sealed class SkiaApp : IDisposable
             return;
 
         var logicalViewport = new Size(winSize.X, winSize.Y);
+        var animating = _session.TickAnimations((float)Math.Clamp(delta, 0.0, 0.1));
         var sessionUpdated = _session.Update(logicalViewport);
+
+        if (animating)
+            _forceRepaint = true;
 
         if (_hitTester.FocusedNode is not null)
         {
@@ -295,6 +299,15 @@ public sealed class SkiaApp : IDisposable
     private void OnMouseMove(IMouse mouse, Vector2 position)
     {
         var res = _hitTester.OnPointerMove(_session.Root, position.X, position.Y);
+        if (res.DraggedSlider is not null)
+        {
+            if (_session.UpdateSliderValue(res.DraggedSlider, res.SliderRatio))
+                _forceRepaint = true;
+            return;
+        }
+
+        UpdateCursor(mouse, _hitTester.HoveredNode);
+
         if (res.PaintDirty || res.LayoutDirty)
         {
             _session.MarkPaintDirty(alsoLayout: res.LayoutDirty);
@@ -307,10 +320,35 @@ public sealed class SkiaApp : IDisposable
         if (button != MouseButton.Left) return;
         var res = _hitTester.OnPointerDown(_session.Root, mouse.Position.X, mouse.Position.Y);
         ResetCaretBlink();
+        if (res.DraggedSlider is not null)
+        {
+            _session.UpdateSliderValue(res.DraggedSlider, res.SliderRatio);
+            _forceRepaint = true;
+            return;
+        }
         if (res.PaintDirty || res.LayoutDirty)
         {
             _session.MarkPaintDirty(alsoLayout: res.LayoutDirty);
             _forceRepaint = true;
+        }
+    }
+
+    private static void UpdateCursor(IMouse mouse, UiNode? hovered)
+    {
+        try
+        {
+            if (hovered is null)
+                mouse.Cursor.StandardCursor = StandardCursor.Arrow;
+            else if (hovered.IsFocusable)
+                mouse.Cursor.StandardCursor = StandardCursor.IBeam;
+            else if (hovered.IsInteractive)
+                mouse.Cursor.StandardCursor = StandardCursor.Hand;
+            else
+                mouse.Cursor.StandardCursor = StandardCursor.Arrow;
+        }
+        catch
+        {
+            // Ignore on platforms where cursor switching is unsupported
         }
     }
 

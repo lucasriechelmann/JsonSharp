@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using JsonSharp.Core.Components;
 using JsonSharp.Core.Layout;
 using JsonSharp.Core.Markup;
@@ -24,16 +25,22 @@ public sealed class TreeReconciler
         _registry = registry ?? new ComponentRegistry();
     }
 
-    public ReconcileResult Reconcile(ElementTemplate template, object? rootState, UiNode? previousRoot)
+    public ReconcileResult Reconcile(ElementTemplate template, object? rootState, UiNode? previousRoot, UiTheme? theme = null)
     {
         var emptyScope = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        var built = BuildNodes(template, rootState, emptyScope, "root", 0);
+        var built = BuildNodes(template, rootState, emptyScope, "root", 0, theme);
         var newRoot = built.Count > 0
             ? built[0]
             : new UiNode { NodeId = "root", Type = "Box" };
 
+        return ReconcileBuiltTree(newRoot, previousRoot);
+    }
+
+    public static ReconcileResult ReconcileBuiltTree(UiNode newRoot, UiNode? previousRoot)
+    {
         if (previousRoot is null)
         {
+            InitializeAnimatedDefaults(newRoot);
             return new ReconcileResult(newRoot, LayoutDirty: true, PaintDirty: true, CountNodes(newRoot), 0, 0);
         }
 
@@ -44,12 +51,21 @@ public sealed class TreeReconciler
         return new ReconcileResult(reconciled, layoutDirty, paintDirty, added, updated, removed);
     }
 
+    private static void InitializeAnimatedDefaults(UiNode node)
+    {
+        if (node.IsToggle)
+            node.ToggleProgress = node.IsChecked ? 1f : 0f;
+        foreach (var child in node.Children)
+            InitializeAnimatedDefaults(child);
+    }
+
     private List<UiNode> BuildNodes(
         ElementTemplate template,
         object? rootState,
         IReadOnlyDictionary<string, object?> scope,
         string pathPrefix,
-        int siblingIndex)
+        int siblingIndex,
+        UiTheme? theme)
     {
         var result = new List<UiNode>();
 
@@ -74,7 +90,7 @@ public sealed class TreeReconciler
                         ? ExpressionEvaluator.Interpolate(template.Key, rootState, itemScope)
                         : idx.ToString();
 
-                    var node = BuildSingleNode(singleTemplate, rootState, itemScope, $"{pathPrefix}[{siblingIndex}]#{itemKey}", itemKey);
+                    var node = BuildSingleNode(singleTemplate, rootState, itemScope, $"{pathPrefix}[{siblingIndex}]#{itemKey}", itemKey, theme);
                     if (node is not null)
                         result.Add(node);
                     idx++;
@@ -83,7 +99,7 @@ public sealed class TreeReconciler
             return result;
         }
 
-        var single = BuildSingleNode(template, rootState, scope, $"{pathPrefix}/{siblingIndex}", template.Key);
+        var single = BuildSingleNode(template, rootState, scope, $"{pathPrefix}/{siblingIndex}", template.Key, theme);
         if (single is not null)
             result.Add(single);
 
@@ -95,7 +111,8 @@ public sealed class TreeReconciler
         object? rootState,
         IReadOnlyDictionary<string, object?> scope,
         string defaultNodeId,
-        string? explicitKey)
+        string? explicitKey,
+        UiTheme? theme)
     {
         if (!string.IsNullOrWhiteSpace(template.If) &&
             !ExpressionEvaluator.EvaluateBool(template.If, rootState, scope))
@@ -134,13 +151,36 @@ public sealed class TreeReconciler
                 ? $"{defaultNodeId}:{key}"
                 : defaultNodeId;
 
-        var evaluatedStyle = EvaluateDynamicStyle(template.Style, template.DynamicStyle, rootState, activeScope);
+        var evaluatedStyle = EvaluateDynamicStyle(template.Style, template.DynamicStyle, rootState, activeScope, theme);
+        var evaluatedHover = template.HoverStyle is not null || template.DynamicHoverStyle is not null
+            ? EvaluateDynamicStyle(template.HoverStyle ?? UiStyle.Empty, template.DynamicHoverStyle, rootState, activeScope, theme)
+            : null;
+        var evaluatedPressed = template.PressedStyle is not null || template.DynamicPressedStyle is not null
+            ? EvaluateDynamicStyle(template.PressedStyle ?? UiStyle.Empty, template.DynamicPressedStyle, rootState, activeScope, theme)
+            : null;
+        var evaluatedFocus = template.FocusStyle is not null || template.DynamicFocusStyle is not null
+            ? EvaluateDynamicStyle(template.FocusStyle ?? UiStyle.Empty, template.DynamicFocusStyle, rootState, activeScope, theme)
+            : null;
 
-        string? textValue;
-        if (template.Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(template.Bind))
+        string? textValue = null;
+        bool isChecked = false;
+        float numericValue = 0f;
+        var typeLower = template.Type.ToLowerInvariant();
+
+        if (typeLower == "textinput" && !string.IsNullOrWhiteSpace(template.Bind))
         {
             var bound = ExpressionEvaluator.Evaluate(template.Bind, rootState, activeScope);
             textValue = bound?.ToString() ?? string.Empty;
+        }
+        else if (typeLower == "toggle" && !string.IsNullOrWhiteSpace(template.Bind))
+        {
+            isChecked = ExpressionEvaluator.EvaluateBool(template.Bind, rootState, activeScope);
+        }
+        else if (typeLower == "slider" && !string.IsNullOrWhiteSpace(template.Bind))
+        {
+            var bound = ExpressionEvaluator.Evaluate(template.Bind, rootState, activeScope);
+            if (bound is IConvertible conv)
+                numericValue = Convert.ToSingle(conv, CultureInfo.InvariantCulture);
         }
         else
         {
@@ -160,18 +200,24 @@ public sealed class TreeReconciler
             Bind = template.Bind,
             OnClick = template.OnClick,
             OnSubmit = template.OnSubmit,
+            IsChecked = isChecked,
+            ToggleProgress = isChecked ? 1f : 0f,
+            NumericValue = numericValue,
+            Min = template.Min ?? 0f,
+            Max = template.Max ?? 100f,
+            Step = template.Step ?? 1f,
             Scope = activeScope,
             Style = evaluatedStyle,
-            HoverStyle = template.HoverStyle,
-            PressedStyle = template.PressedStyle,
-            FocusStyle = template.FocusStyle,
+            HoverStyle = evaluatedHover,
+            PressedStyle = evaluatedPressed,
+            FocusStyle = evaluatedFocus,
             Props = template.Props,
             SourceLine = template.SourceLine
         };
 
         for (int i = 0; i < template.Children.Count; i++)
         {
-            var childNodes = BuildNodes(template.Children[i], rootState, activeScope, nodeId, i);
+            var childNodes = BuildNodes(template.Children[i], rootState, activeScope, nodeId, i, theme);
             node.Children.AddRange(childNodes);
         }
 
@@ -181,7 +227,6 @@ public sealed class TreeReconciler
     private static object? EvaluatePropValue(string raw, object? rootState, IReadOnlyDictionary<string, object?> scope)
     {
         var trimmed = raw.Trim();
-        // Pure expression like "{{filter == 'active'}}" preserves bool/number/object types!
         if (trimmed.StartsWith("{{", StringComparison.Ordinal) &&
             trimmed.EndsWith("}}", StringComparison.Ordinal) &&
             trimmed.IndexOf("{{", 2, StringComparison.Ordinal) < 0)
@@ -197,7 +242,8 @@ public sealed class TreeReconciler
         UiStyle baseStyle,
         IReadOnlyDictionary<string, string>? dynamicStyle,
         object? rootState,
-        IReadOnlyDictionary<string, object?> scope)
+        IReadOnlyDictionary<string, object?> scope,
+        UiTheme? theme)
     {
         if (dynamicStyle is null || dynamicStyle.Count == 0)
             return baseStyle;
@@ -206,7 +252,7 @@ public sealed class TreeReconciler
         foreach (var kv in dynamicStyle)
         {
             var evaluated = ExpressionEvaluator.Interpolate(kv.Value, rootState, scope);
-            result = StylePropertyApplier.Apply(result, kv.Key, evaluated);
+            result = StylePropertyApplier.Apply(result, kv.Key, evaluated, theme);
         }
         return result;
     }
@@ -226,6 +272,7 @@ public sealed class TreeReconciler
             paintDirty = true;
             removed += CountNodes(prev);
             added += CountNodes(next);
+            InitializeAnimatedDefaults(next);
             return next;
         }
 
@@ -241,6 +288,21 @@ public sealed class TreeReconciler
             if (prev.IsFocusable)
                 prev.CaretIndex = Math.Clamp(prev.CaretIndex, 0, (prev.Text ?? string.Empty).Length);
             layoutDirty = true;
+            paintDirty = true;
+            nodeChanged = true;
+        }
+
+        if (prev.IsChecked != next.IsChecked ||
+            MathF.Abs(prev.NumericValue - next.NumericValue) > 0.0001f ||
+            MathF.Abs(prev.Min - next.Min) > 0.0001f ||
+            MathF.Abs(prev.Max - next.Max) > 0.0001f ||
+            MathF.Abs(prev.Step - next.Step) > 0.0001f)
+        {
+            prev.IsChecked = next.IsChecked;
+            prev.NumericValue = next.NumericValue;
+            prev.Min = next.Min;
+            prev.Max = next.Max;
+            prev.Step = next.Step;
             paintDirty = true;
             nodeChanged = true;
         }
@@ -272,6 +334,9 @@ public sealed class TreeReconciler
         prev.Bind = next.Bind;
         prev.OnClick = next.OnClick;
         prev.OnSubmit = next.OnSubmit;
+        prev.CompiledOnClick = next.CompiledOnClick;
+        prev.CompiledOnSubmit = next.CompiledOnSubmit;
+        prev.CompiledBindSetter = next.CompiledBindSetter;
         prev.Scope = next.Scope;
         prev.Props = next.Props;
         prev.NodeId = next.NodeId;
@@ -306,6 +371,7 @@ public sealed class TreeReconciler
                 layoutDirty = true;
                 paintDirty = true;
                 added += CountNodes(nextChild);
+                InitializeAnimatedDefaults(nextChild);
                 reconciledChildren.Add(nextChild);
             }
         }

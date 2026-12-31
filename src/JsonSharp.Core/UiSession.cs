@@ -4,12 +4,15 @@ using JsonSharp.Core.Layout;
 using JsonSharp.Core.Markup;
 using JsonSharp.Core.Reconciliation;
 using JsonSharp.Core.State;
+using JsonSharp.Core.Styling;
 
 namespace JsonSharp.Core;
 
+public delegate UiNode CompiledViewBuilder(object? state, ComponentRegistry registry, UiTheme theme);
+
 /// <summary>
-/// Backend-agnostic runtime session managing template loading, multi-file component hot-reload,
-/// reactive state observation, virtual tree reconciliation, layout, scrolling, and input dispatch.
+/// Backend-agnostic runtime session managing template or zero-reflection compiled view loading,
+/// themes, transitions, multi-file hot-reload, reactive state, tree diffing, layout, scrolling, and input.
 /// </summary>
 public sealed class UiSession : IDisposable
 {
@@ -18,6 +21,8 @@ public sealed class UiSession : IDisposable
     private readonly TreeReconciler _reconciler;
     private readonly ReactiveStateSubscription _stateSubscription;
     private readonly MarkupFileWatcher? _watcher;
+    private readonly TransitionAnimator _animator = new();
+    private readonly CompiledViewBuilder? _compiledBuilder;
 
     private ElementTemplate _template;
     private LayoutEngine _layoutEngine;
@@ -29,6 +34,7 @@ public sealed class UiSession : IDisposable
     private string? _lastError;
 
     public object? State { get; }
+    public UiTheme Theme { get; }
     public ComponentRegistry Components => _registry;
     public UiNode? Root => _root;
     public string? LastError => _lastError;
@@ -42,10 +48,14 @@ public sealed class UiSession : IDisposable
         ComponentRegistry? registry = null,
         ITextMeasurer? textMeasurer = null,
         string? watchFilePath = null,
-        string? componentsDirectory = null)
+        string? componentsDirectory = null,
+        UiTheme? theme = null,
+        CompiledViewBuilder? compiledBuilder = null)
     {
         _template = initialTemplate;
+        _compiledBuilder = compiledBuilder;
         State = state;
+        Theme = theme ?? UiTheme.CreateDefault();
         _registry = registry ?? new ComponentRegistry();
         _reconciler = new TreeReconciler(_registry);
         _layoutEngine = new LayoutEngine(textMeasurer);
@@ -61,19 +71,41 @@ public sealed class UiSession : IDisposable
         }
     }
 
+    public static UiSession FromCompiled(
+        CompiledViewBuilder compiledBuilder,
+        object? state = null,
+        ComponentRegistry? registry = null,
+        UiTheme? theme = null,
+        ITextMeasurer? textMeasurer = null)
+    {
+        return new UiSession(
+            new ElementTemplate { Type = "Box" },
+            state,
+            registry,
+            textMeasurer,
+            theme: theme,
+            compiledBuilder: compiledBuilder);
+    }
+
     public static UiSession FromFile(
         string filePath,
         object? state = null,
         bool enableHotReload = true,
         bool writeJsonSchema = true,
         ComponentRegistry? registry = null,
-        ITextMeasurer? textMeasurer = null)
+        ITextMeasurer? textMeasurer = null,
+        UiTheme? theme = null)
     {
         registry ??= new ComponentRegistry();
 
         var fullPath = Path.GetFullPath(filePath);
         var viewDir = Path.GetDirectoryName(fullPath);
         var componentsDir = !string.IsNullOrEmpty(viewDir) ? Path.Combine(viewDir, "Components") : null;
+        var themeFile = !string.IsNullOrEmpty(viewDir) ? Path.Combine(viewDir, "theme.json") : null;
+
+        theme ??= (themeFile is not null && File.Exists(themeFile)
+            ? UiTheme.LoadFromFile(themeFile)
+            : UiTheme.CreateDefault());
 
         ElementTemplate template;
         string? initialError = null;
@@ -102,12 +134,26 @@ public sealed class UiSession : IDisposable
             registry,
             textMeasurer,
             enableHotReload ? fullPath : null,
-            componentsDir);
+            componentsDir,
+            theme);
 
         if (initialError is not null)
             session._lastError = initialError;
 
         return session;
+    }
+
+    public void SetThemePalette(string paletteName)
+    {
+        lock (_sync)
+        {
+            if (string.Equals(Theme.ActivePalette, paletteName, StringComparison.OrdinalIgnoreCase))
+                return;
+            Theme.ActivePalette = paletteName;
+            _treeDirty = true;
+            _paintDirty = true;
+        }
+        Invalidated?.Invoke();
     }
 
     public void SetTextMeasurer(ITextMeasurer measurer)
@@ -153,6 +199,24 @@ public sealed class UiSession : IDisposable
         Invalidated?.Invoke();
     }
 
+    public bool TickAnimations(float deltaSeconds)
+    {
+        lock (_sync)
+        {
+            var (running, layoutAffected) = _animator.Advance(deltaSeconds);
+            if (!running)
+                return false;
+
+            if (_root is not null)
+                ApplyAnimations(_root);
+
+            if (layoutAffected)
+                _layoutDirty = true;
+            _paintDirty = true;
+            return true;
+        }
+    }
+
     public bool Update(Size viewportSize)
     {
         lock (_sync)
@@ -168,7 +232,18 @@ public sealed class UiSession : IDisposable
             {
                 try
                 {
-                    var result = _reconciler.Reconcile(_template, State, _root);
+                    SyncPaletteFromState();
+                    ReconcileResult result;
+                    if (_compiledBuilder is not null)
+                    {
+                        var built = _compiledBuilder(State, _registry, Theme);
+                        result = TreeReconciler.ReconcileBuiltTree(built, _root);
+                    }
+                    else
+                    {
+                        result = _reconciler.Reconcile(_template, State, _root, Theme);
+                    }
+
                     _root = result.Root;
                     if (result.LayoutDirty) _layoutDirty = true;
                     if (result.PaintDirty) _paintDirty = true;
@@ -180,6 +255,9 @@ public sealed class UiSession : IDisposable
                 }
                 _treeDirty = false;
             }
+
+            if (_root is not null)
+                ApplyAnimations(_root);
 
             if (_layoutDirty && _root is not null)
             {
@@ -196,8 +274,100 @@ public sealed class UiSession : IDisposable
         }
     }
 
+    private void SyncPaletteFromState()
+    {
+        if (State is null) return;
+        // Convention: if state exposes a Theme/Palette string or IsDarkMode bool, sync automatically!
+        if (State is IThemeAwareState themed)
+        {
+            Theme.ActivePalette = themed.ActiveTheme;
+        }
+    }
+
+    private void ApplyAnimations(UiNode node)
+    {
+        var effective = node.ResolveEffectiveStyle();
+        if (effective.Transitions is { Count: > 0 } tr)
+        {
+            var animated = effective;
+            if (tr.TryGetValue("background", out var bgMs) && effective.Background.HasValue)
+            {
+                animated = animated with { Background = _animator.AnimateColor(node.NodeId, "background", effective.Background.Value, bgMs) };
+            }
+            if (tr.TryGetValue("color", out var colMs) && effective.Color.HasValue)
+            {
+                animated = animated with { Color = _animator.AnimateColor(node.NodeId, "color", effective.Color.Value, colMs) };
+            }
+            if (tr.TryGetValue("opacity", out var opMs))
+            {
+                var targetOp = effective.Opacity ?? 1f;
+                animated = animated with { Opacity = _animator.AnimateFloat(node.NodeId, "opacity", targetOp, opMs) };
+            }
+            if (tr.TryGetValue("borderradius", out var radMs) && effective.BorderRadius.HasValue)
+            {
+                animated = animated with { BorderRadius = _animator.AnimateFloat(node.NodeId, "borderradius", effective.BorderRadius.Value, radMs) };
+            }
+            if (tr.TryGetValue("width", out var wMs) && effective.Width.HasValue && !effective.Width.Value.IsAuto)
+            {
+                var targetW = effective.Width.Value;
+                var cur = _animator.AnimateFloat(node.NodeId, "width", targetW.Value, wMs);
+                animated = animated with { Width = new Length(cur, targetW.Unit) };
+            }
+            node.AnimatedStyle = animated;
+        }
+        else
+        {
+            node.AnimatedStyle = null;
+        }
+
+        if (node.IsToggle)
+        {
+            node.ToggleProgress = _animator.AnimateFloat(node.NodeId, "toggle", node.IsChecked ? 1f : 0f, 160f);
+        }
+
+        foreach (var child in node.Children)
+            ApplyAnimations(child);
+    }
+
     public bool DispatchClick(UiNode node)
     {
+        if (node.IsToggle)
+        {
+            var nextVal = !node.IsChecked;
+            node.IsChecked = nextVal;
+            if (node.CompiledBindSetter is not null)
+            {
+                node.CompiledBindSetter(nextVal);
+            }
+            else if (!string.IsNullOrWhiteSpace(node.Bind))
+            {
+                ExpressionEvaluator.SetMemberValue(node.Bind, nextVal, State, node.Scope);
+            }
+
+            if (node.CompiledOnClick is not null)
+                node.CompiledOnClick();
+            else if (!string.IsNullOrWhiteSpace(node.OnClick))
+                ExpressionEvaluator.InvokeAction(node.OnClick, State, node.Scope);
+
+            MarkTreeDirty();
+            return true;
+        }
+
+        if (node.CompiledOnClick is not null)
+        {
+            try
+            {
+                node.CompiledOnClick();
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled action failed: {ex.Message}");
+                return false;
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(node.OnClick))
             return false;
 
@@ -215,12 +385,44 @@ public sealed class UiSession : IDisposable
         }
     }
 
+    public bool UpdateSliderValue(UiNode sliderNode, float normalizedRatio)
+    {
+        if (!sliderNode.IsSlider)
+            return false;
+
+        var clamped = Math.Clamp(normalizedRatio, 0f, 1f);
+        var raw = sliderNode.Min + clamped * (sliderNode.Max - sliderNode.Min);
+        var step = sliderNode.Step > 0f ? sliderNode.Step : 1f;
+        var snapped = MathF.Round((raw - sliderNode.Min) / step) * step + sliderNode.Min;
+        snapped = Math.Clamp(snapped, sliderNode.Min, sliderNode.Max);
+
+        if (MathF.Abs(snapped - sliderNode.NumericValue) < 0.0001f)
+            return false;
+
+        sliderNode.NumericValue = snapped;
+        if (sliderNode.CompiledBindSetter is not null)
+        {
+            sliderNode.CompiledBindSetter(snapped);
+        }
+        else if (!string.IsNullOrWhiteSpace(sliderNode.Bind))
+        {
+            ExpressionEvaluator.SetMemberValue(sliderNode.Bind, snapped, State, sliderNode.Scope);
+        }
+
+        MarkTreeDirty();
+        return true;
+    }
+
     public bool UpdateInputText(UiNode inputNode, string newText)
     {
         inputNode.Text = newText;
         inputNode.CaretIndex = Math.Clamp(inputNode.CaretIndex, 0, newText.Length);
 
-        if (!string.IsNullOrWhiteSpace(inputNode.Bind))
+        if (inputNode.CompiledBindSetter is not null)
+        {
+            inputNode.CompiledBindSetter(newText);
+        }
+        else if (!string.IsNullOrWhiteSpace(inputNode.Bind))
         {
             try
             {
@@ -239,6 +441,21 @@ public sealed class UiSession : IDisposable
 
     public bool DispatchSubmit(UiNode inputNode)
     {
+        if (inputNode.CompiledOnSubmit is not null)
+        {
+            try
+            {
+                inputNode.CompiledOnSubmit();
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled submit action failed: {ex.Message}");
+                return false;
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(inputNode.OnSubmit))
             return false;
 
@@ -302,4 +519,9 @@ public sealed class UiSession : IDisposable
         _watcher?.Dispose();
         _stateSubscription.Dispose();
     }
+}
+
+public interface IThemeAwareState
+{
+    string ActiveTheme { get; }
 }

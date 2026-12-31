@@ -1,16 +1,21 @@
+using JsonSharp.Core;
 using JsonSharp.Core.State;
 
 namespace JsonSharp.Demo;
 
 public sealed record TaskItem(int Id, string Title, string Tag, bool Done);
 
-public sealed class DemoState
+public sealed class DemoState : IThemeAwareState
 {
     private int _nextId = 1;
 
     public State<string> NewTaskText { get; } = new(string.Empty);
     public State<string> Filter { get; } = new("all");
+    public State<bool> IsDarkMode { get; } = new(true);
+    public State<int> CardRadius { get; } = new(12);
     public State<int> Version { get; } = new(0);
+
+    public string ActiveTheme => IsDarkMode.Value ? "dark" : "light";
 
     public List<TaskItem> Tasks { get; } = [];
 
@@ -34,10 +39,10 @@ public sealed class DemoState
         Seed("Build 2-pass Flexbox-lite layout engine", "Layout", done: true);
         Seed("Wire Silk.NET OpenGL + SkiaSharp GPU canvas", "Skia", done: true);
         Seed("Implement Vue-style {{bindings}}, if, for & keyed diffing", "State", done: true);
-        Seed("Add TextInput with focus, caret & two-way binding", "Widgets", done: false);
-        Seed("Test ScrollView wheel scrolling & scrollbar thumb", "Widgets", done: false);
-        Seed("Try editing Views/app.jui.json or StatCard.jui.json live!", "HotReload", done: false);
-        Seed("Run with --compiled to test Roslyn source-generated views", "Roslyn", done: false);
+        Seed("Add Design Tokens, Light/Dark Toggle & smooth transitions", "v0.3", done: true);
+        Seed("Add zero-reflection Roslyn $model compiled bindings", "v0.3", done: false);
+        Seed("Drag the Card Radius slider or flip Dark Mode above!", "Widgets", done: false);
+        Seed("Preview live in VS Code & Visual Studio!", "IDE", done: false);
     }
 
     public void AddTask()

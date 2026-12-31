@@ -2,6 +2,8 @@
   // Sample mock state auto-loaded by VS Code & Visual Studio JsonSharp Visualizers
   "newTaskText": "",
   "filter": "all",
+  "isDarkMode": true,
+  "cardRadius": 12,
   "totalCount": 5,
   "activeCount": 2,
   "completedCount": 3,
@@ -10,8 +12,8 @@
   "visibleTasks": [
     { "id": 1, "title": "Design JSONC markup parser & style primitives", "tag": "Core", "done": true },
     { "id": 2, "title": "Build 2-pass Flexbox-lite layout engine", "tag": "Layout", "done": true },
-    { "id": 3, "title": "Wire Silk.NET OpenGL + SkiaSharp GPU canvas", "tag": "Skia", "done": true },
-    { "id": 4, "title": "Preview live in VS Code & Visual Studio!", "tag": "IDE", "done": false },
-    { "id": 5, "title": "Hover any widget to inspect bounds & jump to JSON line", "tag": "Inspector", "done": false }
+    { "id": 3, "title": "Add Design Tokens, Light/Dark Toggle & smooth transitions", "tag": "v0.3", "done": true },
+    { "id": 4, "title": "Preview Dark/Light mode live in VS Code & Visual Studio!", "tag": "IDE", "done": false },
+    { "id": 5, "title": "Compile zero-reflection typed $model views with Roslyn", "tag": "AOT", "done": false }
   ]
 }

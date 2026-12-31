@@ -8,9 +8,9 @@ namespace JsonSharp.Core.Styling;
 /// </summary>
 public static class StylePropertyApplier
 {
-    public static UiStyle Apply(UiStyle style, string propertyName, string rawValue)
+    public static UiStyle Apply(UiStyle style, string propertyName, string rawValue, UiTheme? theme = null)
     {
-        var value = rawValue.Trim();
+        var value = theme is not null ? theme.ResolveToken(rawValue.Trim()) : rawValue.Trim();
         switch (propertyName.ToLowerInvariant())
         {
             case "width":
@@ -58,6 +58,9 @@ public static class StylePropertyApplier
                 return style with { FontFamily = value };
             case "opacity":
                 return TryFloat(value, out var op) ? style with { Opacity = op } : style;
+            case "shadow":
+            case "boxshadow":
+                return BoxShadow.TryParse(value, theme, out var sh) ? style with { Shadow = sh } : style;
             default:
                 return style;
         }

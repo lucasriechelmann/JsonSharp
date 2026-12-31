@@ -98,7 +98,16 @@ public static class SchemaExporter
                     ["enum"] = new JsonArray("left", "center", "right")
                 },
                 ["fontFamily"] = new JsonObject { ["type"] = "string" },
-                ["opacity"] = numberOrExpr.DeepClone()
+                ["opacity"] = numberOrExpr.DeepClone(),
+                ["shadow"] = new JsonObject
+                {
+                    ["description"] = "Drop shadow object { x, y, blur, color } or string '0 4 14 @shadow'."
+                },
+                ["transition"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["description"] = "Implicit animation durations in ms (e.g. { \"background\": 160, \"width\": 220 })."
+                }
             }
         };
 
@@ -109,6 +118,7 @@ public static class SchemaExporter
             ["properties"] = new JsonObject
             {
                 ["$schema"] = new JsonObject { ["type"] = "string" },
+                ["$model"] = new JsonObject { ["type"] = "string", ["description"] = "Fully-qualified C# model type name for zero-reflection compiled bindings (e.g. 'JsonSharp.Demo.DemoState')." },
                 ["type"] = new JsonObject
                 {
                     ["type"] = "string",
@@ -120,9 +130,12 @@ public static class SchemaExporter
                 ["if"] = new JsonObject { ["type"] = "string", ["description"] = "Vue/Angular-style conditional expression (e.g. 'count >= 5')." },
                 ["for"] = new JsonObject { ["type"] = "string", ["description"] = "Loop directive: 'item in items' or '(item, index) in items'." },
                 ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text content with optional {{expression}} interpolation." },
-                ["label"] = new JsonObject { ["type"] = "string", ["description"] = "Button label with optional {{expression}} interpolation." },
+                ["label"] = new JsonObject { ["type"] = "string", ["description"] = "Button or Toggle label with optional {{expression}} interpolation." },
                 ["placeholder"] = new JsonObject { ["type"] = "string", ["description"] = "Placeholder hint shown inside an empty TextInput." },
-                ["bind"] = new JsonObject { ["type"] = "string", ["description"] = "Two-way state binding path for TextInput (e.g. 'newTaskText')." },
+                ["bind"] = new JsonObject { ["type"] = "string", ["description"] = "Two-way state binding path for TextInput, Toggle, or Slider." },
+                ["min"] = new JsonObject { ["type"] = "number", ["description"] = "Minimum value for Slider." },
+                ["max"] = new JsonObject { ["type"] = "number", ["description"] = "Maximum value for Slider." },
+                ["step"] = new JsonObject { ["type"] = "number", ["description"] = "Step increment for Slider." },
                 ["onClick"] = new JsonObject { ["type"] = "string", ["description"] = "Method name or call expression on state (e.g. 'Increment' or 'Remove(item.id)')." },
                 ["onSubmit"] = new JsonObject { ["type"] = "string", ["description"] = "Method name or call expression invoked when pressing Enter in a TextInput." },
                 ["style"] = new JsonObject { ["$ref"] = "#/$defs/style" },

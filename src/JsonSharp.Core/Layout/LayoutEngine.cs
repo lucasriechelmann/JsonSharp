@@ -19,7 +19,7 @@ public sealed class LayoutEngine
 
     public Size Measure(UiNode node, Size availableSize)
     {
-        var style = node.ResolveEffectiveStyle();
+        var style = node.ResolveRenderStyle();
         var margin = style.Margin ?? Thickness.Zero;
         var padding = ResolvePadding(node, style);
 
@@ -51,6 +51,24 @@ public sealed class LayoutEngine
                     : !string.IsNullOrEmpty(node.Placeholder) ? node.Placeholder : "Ag";
                 var measuredInput = MeasureTextContent(sample, style, float.PositiveInfinity);
                 contentSize = new Size(MathF.Max(140f, measuredInput.Width), measuredInput.Height);
+                break;
+
+            case "toggle":
+                var trackW = 46f;
+                var trackH = 24f;
+                if (!string.IsNullOrEmpty(node.Label))
+                {
+                    var lblSize = MeasureTextContent(node.Label, style, float.PositiveInfinity);
+                    contentSize = new Size(trackW + 10f + lblSize.Width, MathF.Max(trackH, lblSize.Height));
+                }
+                else
+                {
+                    contentSize = new Size(trackW, trackH);
+                }
+                break;
+
+            case "slider":
+                contentSize = new Size(160f, 24f);
                 break;
 
             case "scrollview":
@@ -106,7 +124,7 @@ public sealed class LayoutEngine
 
     public void Arrange(UiNode node, Rect slot)
     {
-        var style = node.ResolveEffectiveStyle();
+        var style = node.ResolveRenderStyle();
         var margin = style.Margin ?? Thickness.Zero;
         var padding = ResolvePadding(node, style);
 
@@ -245,7 +263,7 @@ public sealed class LayoutEngine
 
         foreach (var child in node.Children)
         {
-            var childStyle = child.ResolveEffectiveStyle();
+            var childStyle = child.ResolveRenderStyle();
             var desired = child.DesiredSize;
             var w = ResolveChildDimension(childStyle.Width, innerRect.Width, desired.Width, align == AlignItems.Stretch);
             var h = ResolveChildDimension(childStyle.Height, innerRect.Height, desired.Height, align == AlignItems.Stretch);
@@ -296,7 +314,7 @@ public sealed class LayoutEngine
             }
             else
             {
-                var childStyle = child.ResolveEffectiveStyle();
+                var childStyle = child.ResolveRenderStyle();
                 var desiredMain = isRow ? child.DesiredSize.Width : child.DesiredSize.Height;
                 var explicitMain = ResolveExplicitLength(isRow ? childStyle.Width : childStyle.Height, mainTotal);
                 var size = explicitMain.HasValue
@@ -348,7 +366,7 @@ public sealed class LayoutEngine
         for (int i = 0; i < count; i++)
         {
             var child = node.Children[i];
-            var childStyle = child.ResolveEffectiveStyle();
+            var childStyle = child.ResolveRenderStyle();
             var childMain = mainSizes[i];
             var desiredCross = isRow ? child.DesiredSize.Height : child.DesiredSize.Width;
             var crossLength = isRow ? childStyle.Height : childStyle.Width;

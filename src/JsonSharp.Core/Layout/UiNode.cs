@@ -13,6 +13,17 @@ public sealed class UiNode
     public string? Bind { get; set; }
     public string? OnClick { get; set; }
     public string? OnSubmit { get; set; }
+    public bool IsChecked { get; set; }
+    public float NumericValue { get; set; }
+    public float Min { get; set; }
+    public float Max { get; set; } = 100f;
+    public float Step { get; set; } = 1f;
+
+    // Zero-reflection delegates populated by Roslyn $model source generator
+    public Action? CompiledOnClick { get; set; }
+    public Action? CompiledOnSubmit { get; set; }
+    public Action<object?>? CompiledBindSetter { get; set; }
+
     public IReadOnlyDictionary<string, object?> Scope { get; set; } = EmptyScope;
     public UiStyle Style { get; set; } = UiStyle.Empty;
     public UiStyle? HoverStyle { get; set; }
@@ -22,26 +33,32 @@ public sealed class UiNode
     public List<UiNode> Children { get; } = [];
     public int? SourceLine { get; set; }
 
-    // Retained interactive & scroll state across reconciliations
+    // Retained interactive, animation & scroll state across reconciliations
     public bool IsHovered { get; set; }
     public bool IsPressed { get; set; }
     public bool IsFocused { get; set; }
     public int CaretIndex { get; set; }
     public float ScrollOffsetY { get; set; }
     public float ScrollContentHeight { get; set; }
+    public UiStyle? AnimatedStyle { get; set; }
+    public float ToggleProgress { get; set; } // 0..1 smooth thumb position
 
     // Computed layout geometry
     public Size DesiredSize { get; set; }
     public Rect Bounds { get; set; }
 
     public bool IsFocusable => Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase);
-
     public bool IsScrollable => Type.Equals("ScrollView", StringComparison.OrdinalIgnoreCase);
+    public bool IsToggle => Type.Equals("Toggle", StringComparison.OrdinalIgnoreCase);
+    public bool IsSlider => Type.Equals("Slider", StringComparison.OrdinalIgnoreCase);
 
     public bool IsInteractive =>
         !string.IsNullOrEmpty(OnClick) ||
+        CompiledOnClick is not null ||
         Type.Equals("Button", StringComparison.OrdinalIgnoreCase) ||
-        IsFocusable;
+        IsFocusable ||
+        IsToggle ||
+        IsSlider;
 
     public float MaxScrollY
     {
@@ -64,6 +81,8 @@ public sealed class UiNode
             effective = effective.Merge(PressedStyle);
         return effective;
     }
+
+    public UiStyle ResolveRenderStyle() => AnimatedStyle ?? ResolveEffectiveStyle();
 
     private static readonly IReadOnlyDictionary<string, object?> EmptyScope =
         new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
