@@ -203,10 +203,13 @@
     <span class="palette-label" id="paletteTargetLabel">Insert into root:</span>
     <button class="palette-btn" data-widget="Column">+ Column</button>
     <button class="palette-btn" data-widget="Row">+ Row</button>
+    <button class="palette-btn" data-widget="Grid">+ Grid</button>
+    <button class="palette-btn" data-widget="Wrap">+ Wrap</button>
     <button class="palette-btn" data-widget="Box">+ Box</button>
     <button class="palette-btn" data-widget="Text">+ Text</button>
     <button class="palette-btn" data-widget="Button">+ Button</button>
     <button class="palette-btn" data-widget="TextInput">+ TextInput</button>
+    <button class="palette-btn" data-widget="Select">+ Select</button>
     <button class="palette-btn" data-widget="Toggle">+ Toggle</button>
     <button class="palette-btn" data-widget="Slider">+ Slider</button>
     <button class="palette-btn" data-widget="Image">+ Image</button>
@@ -532,7 +535,7 @@
     updatePaletteTargetLabel();
   }
 
-  const CONTAINER_TYPES = new Set(['Column', 'Row', 'Box', 'ScrollView', 'Modal']);
+  const CONTAINER_TYPES = new Set(['Column', 'Row', 'Grid', 'Wrap', 'Box', 'ScrollView', 'Modal']);
 
   function getInsertTarget() {
     if (selectedNode && selectedNode.sourceLine && CONTAINER_TYPES.has(selectedNode.type)) {
@@ -552,10 +555,13 @@
   const WIDGET_TEMPLATES = {
     Column: { type: 'Column', style: { gap: 10, padding: 12, background: '@surface', borderRadius: 10 }, children: [] },
     Row: { type: 'Row', style: { gap: 10, align: 'center' }, children: [] },
+    Grid: { type: 'Grid', columns: 3, style: { gap: 12 }, children: [] },
+    Wrap: { type: 'Wrap', style: { gap: 8 }, children: [] },
     Box: { type: 'Box', style: { padding: 12, background: '@surfaceAlt', borderRadius: 8 }, children: [] },
     Text: { type: 'Text', text: 'New Text', style: { fontSize: 15, color: '@text' } },
     Button: { type: 'Button', class: 'btn-primary', label: 'New Button', onClick: 'HandleClick' },
     TextInput: { type: 'TextInput', class: 'input', bind: 'newText', placeholder: 'Enter text...' },
+    Select: { type: 'Select', bind: 'filter', options: [{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }], style: { width: 180, background: '@surface', color: '@text', borderColor: '@border' } },
     Toggle: { type: 'Toggle', bind: 'isEnabled', label: 'Toggle', style: { background: '@accent', borderColor: '@surfaceAlt', color: '@text' } },
     Slider: { type: 'Slider', bind: 'sliderValue', min: 0, max: 100, step: 1, style: { width: 150, background: '@accent', borderColor: '@surfaceAlt' } },
     Image: { type: 'Image', src: 'Assets/jsonsharp-logo.png', fit: 'contain', style: { width: 48, height: 48, borderRadius: 8 } }

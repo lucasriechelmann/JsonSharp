@@ -158,6 +158,8 @@ public static class SchemaExporter
                 ["bind"] = new JsonObject { ["type"] = "string", ["description"] = "Two-way state binding path for TextInput, Toggle, or Slider." },
                 ["src"] = new JsonObject { ["type"] = "string", ["description"] = "Image file path (relative to Views directory or absolute) for Image widget." },
                 ["fit"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("contain", "cover", "fill"), ["description"] = "Aspect ratio fit mode for Image widget." },
+                ["columns"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "Number of columns for Grid container (auto-collapses to 1 on <640px viewports)." },
+                ["options"] = new JsonObject { ["type"] = "array", ["description"] = "Option strings or { value, label } objects for Select dropdown." },
                 ["min"] = new JsonObject { ["type"] = "number", ["description"] = "Minimum value for Slider." },
                 ["max"] = new JsonObject { ["type"] = "number", ["description"] = "Maximum value for Slider." },
                 ["step"] = new JsonObject { ["type"] = "number", ["description"] = "Step increment for Slider." },
@@ -168,6 +170,9 @@ public static class SchemaExporter
                 ["hoverStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
                 ["pressedStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
                 ["focusStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
+                ["smStyle"] = new JsonObject { ["$ref"] = "#/$defs/style", ["description"] = "Responsive style applied when viewport width < 640px." },
+                ["mdStyle"] = new JsonObject { ["$ref"] = "#/$defs/style", ["description"] = "Responsive style applied when viewport width is 640px–1023px." },
+                ["lgStyle"] = new JsonObject { ["$ref"] = "#/$defs/style", ["description"] = "Responsive style applied when viewport width >= 1024px." },
                 ["children"] = new JsonObject
                 {
                     ["type"] = "array",

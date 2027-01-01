@@ -70,6 +70,38 @@
               "type": "Column",
               "style": { "gap": 3 },
               "children": [
+                { "type": "Text", "text": "Default Task Filter", "style": { "fontSize": 15, "fontWeight": "semibold", "color": "@text" } },
+                { "type": "Text", "class": "subtitle", "text": "Choose which tasks appear on the Tasks Board" }
+              ]
+            },
+            {
+              "type": "Select",
+              "id": "settings-filter-select",
+              "bind": "filter",
+              "options": [
+                { "value": "all", "label": "All Tasks" },
+                { "value": "active", "label": "Active Only" },
+                { "value": "done", "label": "Completed Only" }
+              ],
+              "style": {
+                "width": 180,
+                "background": "@bg",
+                "color": "@text",
+                "borderColor": "@border",
+                "fontSize": 13,
+                "borderRadius": 8
+              }
+            }
+          ]
+        },
+        {
+          "type": "Row",
+          "style": { "align": "center", "justify": "space-between" },
+          "children": [
+            {
+              "type": "Column",
+              "style": { "gap": 3 },
+              "children": [
                 { "type": "Text", "text": "Reset Demo Data", "style": { "fontSize": 15, "fontWeight": "semibold", "color": "@text" } },
                 { "type": "Text", "class": "subtitle", "text": "Restore default sample tasks and preferences" }
               ]

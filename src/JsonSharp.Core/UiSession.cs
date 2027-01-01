@@ -350,6 +350,14 @@ public sealed class UiSession : IDisposable
 
     public bool DispatchClick(UiNode node)
     {
+        if (node.IsSelect)
+        {
+            node.IsDropdownOpen = !node.IsDropdownOpen;
+            node.HoveredOptionIndex = -1;
+            MarkPaintDirty();
+            return true;
+        }
+
         if (node.IsToggle)
         {
             var nextVal = !node.IsChecked;
@@ -402,6 +410,33 @@ public sealed class UiSession : IDisposable
             SetError($"Action '{node.OnClick}' failed: {ex.Message}");
             return false;
         }
+    }
+
+    public bool SelectDropdownOption(UiNode selectNode, string value)
+    {
+        if (!selectNode.IsSelect)
+            return false;
+
+        selectNode.Text = value;
+        selectNode.IsDropdownOpen = false;
+        selectNode.HoveredOptionIndex = -1;
+
+        if (selectNode.CompiledBindSetter is not null)
+        {
+            selectNode.CompiledBindSetter(value);
+        }
+        else if (!string.IsNullOrWhiteSpace(selectNode.Bind))
+        {
+            ExpressionEvaluator.SetMemberValue(selectNode.Bind, value, State, selectNode.Scope);
+        }
+
+        if (selectNode.CompiledOnClick is not null)
+            selectNode.CompiledOnClick();
+        else if (!string.IsNullOrWhiteSpace(selectNode.OnClick))
+            ExpressionEvaluator.InvokeAction(selectNode.OnClick, State, selectNode.Scope);
+
+        MarkTreeDirty();
+        return true;
     }
 
     public bool UpdateSliderValue(UiNode sliderNode, float normalizedRatio)

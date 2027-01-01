@@ -18,12 +18,15 @@ public sealed class ComponentRegistry
     {
         RegisterBuiltIn("Column", "Vertical flex stack container.", true, ["style", "hoverStyle", "pressedStyle", "onClick"]);
         RegisterBuiltIn("Row", "Horizontal flex stack container.", true, ["style", "hoverStyle", "pressedStyle", "onClick"]);
+        RegisterBuiltIn("Grid", "Multi-column equal-width grid container ('columns', 'style.gap').", true, ["columns", "style", "smStyle", "mdStyle", "lgStyle"]);
+        RegisterBuiltIn("Wrap", "Horizontal wrapping flow container for chips, tags, and responsive cards.", true, ["style", "smStyle", "mdStyle", "lgStyle"]);
         RegisterBuiltIn("Box", "Generic container/card box with background, border, padding, and alignment.", true, ["style", "hoverStyle", "pressedStyle", "onClick"]);
         RegisterBuiltIn("Text", "Renders styled text with optional {{expression}} interpolation.", false, ["text", "style"]);
         RegisterBuiltIn("Button", "Interactive clickable button supporting label or child elements, hoverStyle, pressedStyle, and onClick.", true, ["label", "text", "onClick", "style", "hoverStyle", "pressedStyle"]);
         RegisterBuiltIn("TextInput", "Editable text input with focus ring, caret, placeholder, two-way 'bind', and 'onSubmit'.", false, ["bind", "placeholder", "onSubmit", "style", "hoverStyle", "focusStyle"]);
         RegisterBuiltIn("Toggle", "Animated pill toggle switch bound to a bool or State<bool>.", false, ["bind", "label", "onClick", "style"]);
         RegisterBuiltIn("Slider", "Draggable numeric slider bound to a number or State<int/float/double>.", false, ["bind", "min", "max", "step", "style"]);
+        RegisterBuiltIn("Select", "Dropdown selector bound to a string or State<string> with 'options' list.", false, ["bind", "options", "placeholder", "style", "hoverStyle", "focusStyle"]);
         RegisterBuiltIn("Image", "Renders PNG/JPEG/WebP image from 'src' with fit ('contain', 'cover', 'fill').", false, ["src", "fit", "style"]);
         RegisterBuiltIn("Modal", "Full-viewport dim backdrop overlay that centers its child dialog on top of all content.", true, ["if", "onClose", "style"]);
         RegisterBuiltIn("ScrollView", "Vertically scrollable container with clipping and scrollbar.", true, ["style"]);

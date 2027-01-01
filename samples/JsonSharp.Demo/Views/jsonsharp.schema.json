@@ -23,12 +23,15 @@
           "enum": [
             "Column",
             "Row",
+            "Grid",
+            "Wrap",
             "Box",
             "Text",
             "Button",
             "TextInput",
             "Toggle",
             "Slider",
+            "Select",
             "Image",
             "Modal",
             "ScrollView",
@@ -117,6 +120,15 @@
           ],
           "description": "Aspect ratio fit mode for Image widget."
         },
+        "columns": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of columns for Grid container (auto-collapses to 1 on \u003C640px viewports)."
+        },
+        "options": {
+          "type": "array",
+          "description": "Option strings or { value, label } objects for Select dropdown."
+        },
         "min": {
           "type": "number",
           "description": "Minimum value for Slider."
@@ -152,6 +164,18 @@
         },
         "focusStyle": {
           "$ref": "#/$defs/style"
+        },
+        "smStyle": {
+          "$ref": "#/$defs/style",
+          "description": "Responsive style applied when viewport width \u003C 640px."
+        },
+        "mdStyle": {
+          "$ref": "#/$defs/style",
+          "description": "Responsive style applied when viewport width is 640px\u20131023px."
+        },
+        "lgStyle": {
+          "$ref": "#/$defs/style",
+          "description": "Responsive style applied when viewport width \u003E= 1024px."
         },
         "children": {
           "type": "array",

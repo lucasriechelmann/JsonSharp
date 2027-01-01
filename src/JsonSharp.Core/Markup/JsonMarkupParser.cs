@@ -58,6 +58,8 @@ public static class JsonMarkupParser
         string? bind = null;
         string? src = null;
         string? fit = null;
+        int? columns = null;
+        List<SelectOption>? options = null;
         string? onClick = null;
         string? onSubmit = null;
         string? onClose = null;
@@ -72,6 +74,12 @@ public static class JsonMarkupParser
         Dictionary<string, string>? dynamicPressedStyle = null;
         UiStyle? focusStyle = null;
         Dictionary<string, string>? dynamicFocusStyle = null;
+        UiStyle? smStyle = null;
+        Dictionary<string, string>? dynamicSmStyle = null;
+        UiStyle? mdStyle = null;
+        Dictionary<string, string>? dynamicMdStyle = null;
+        UiStyle? lgStyle = null;
+        Dictionary<string, string>? dynamicLgStyle = null;
         List<ElementTemplate>? children = null;
         Dictionary<string, string>? extraProps = null;
 
@@ -123,6 +131,12 @@ public static class JsonMarkupParser
                 case "fit":
                     fit = ExpectString(prop.Value, propPath);
                     break;
+                case "columns":
+                    columns = Math.Max(1, (int)MathF.Round(ParseFloat(prop.Value, propPath)));
+                    break;
+                case "options":
+                    options = ParseSelectOptions(prop.Value, propPath);
+                    break;
                 case "min":
                     min = ParseFloat(prop.Value, propPath);
                     break;
@@ -152,6 +166,15 @@ public static class JsonMarkupParser
                     break;
                 case "focusstyle":
                     (focusStyle, dynamicFocusStyle) = ParseStyleWithDynamic(prop.Value, propPath);
+                    break;
+                case "smstyle":
+                    (smStyle, dynamicSmStyle) = ParseStyleWithDynamic(prop.Value, propPath);
+                    break;
+                case "mdstyle":
+                    (mdStyle, dynamicMdStyle) = ParseStyleWithDynamic(prop.Value, propPath);
+                    break;
+                case "lgstyle":
+                    (lgStyle, dynamicLgStyle) = ParseStyleWithDynamic(prop.Value, propPath);
                     break;
                 case "children":
                     if (prop.Value.ValueKind != JsonValueKind.Array)
@@ -191,6 +214,8 @@ public static class JsonMarkupParser
             Bind = bind,
             Src = src,
             Fit = fit,
+            Columns = columns,
+            Options = options ?? [],
             OnClick = onClick,
             OnSubmit = onSubmit,
             OnClose = onClose,
@@ -205,6 +230,12 @@ public static class JsonMarkupParser
             DynamicPressedStyle = dynamicPressedStyle,
             FocusStyle = focusStyle,
             DynamicFocusStyle = dynamicFocusStyle,
+            SmStyle = smStyle,
+            DynamicSmStyle = dynamicSmStyle,
+            MdStyle = mdStyle,
+            DynamicMdStyle = dynamicMdStyle,
+            LgStyle = lgStyle,
+            DynamicLgStyle = dynamicLgStyle,
             Props = extraProps ?? (IReadOnlyDictionary<string, string>)new Dictionary<string, string>(),
             Children = children ?? [],
             SourceLine = lineMap.TryGetValue(path, out var srcLine) ? srcLine : null
@@ -303,6 +334,36 @@ public static class JsonMarkupParser
             }
             return prop is not null ? $"{top.Path}.{prop}" : top.Path;
         }
+    }
+
+    private static List<SelectOption> ParseSelectOptions(JsonElement el, string path)
+    {
+        if (el.ValueKind != JsonValueKind.Array)
+            throw new MarkupParseException($"Expected array for 'options' at '{path}'.", path);
+
+        var list = new List<SelectOption>();
+        foreach (var item in el.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String)
+            {
+                var v = item.GetString() ?? string.Empty;
+                list.Add(new SelectOption(v, v));
+            }
+            else if (item.ValueKind == JsonValueKind.Object)
+            {
+                string val = string.Empty;
+                string? lbl = null;
+                foreach (var p in item.EnumerateObject())
+                {
+                    if (p.Name.Equals("value", StringComparison.OrdinalIgnoreCase))
+                        val = ExpectStringOrNumber(p.Value, path);
+                    else if (p.Name.Equals("label", StringComparison.OrdinalIgnoreCase))
+                        lbl = ExpectStringOrNumber(p.Value, path);
+                }
+                list.Add(new SelectOption(val, lbl ?? val));
+            }
+        }
+        return list;
     }
 
     private static string ParseClassAttribute(JsonElement el, string path)

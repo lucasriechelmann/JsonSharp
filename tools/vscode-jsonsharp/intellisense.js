@@ -8,12 +8,15 @@ const path = require('path');
 const BUILTIN_WIDGETS = [
   { name: 'Column', doc: 'Vertical flex stack container.' },
   { name: 'Row', doc: 'Horizontal flex stack container.' },
+  { name: 'Grid', doc: 'Multi-column equal-width grid container (auto-collapses to 1 column on <640px viewports).' },
+  { name: 'Wrap', doc: 'Horizontal wrapping flow container for chips, tags, and responsive cards.' },
   { name: 'Box', doc: 'Generic container/card box with background, border, shadow, padding, and alignment.' },
   { name: 'Text', doc: 'Renders styled text with optional {{expression}} interpolation.' },
   { name: 'Button', doc: 'Interactive clickable button with label or children, hoverStyle, pressedStyle, and onClick.' },
   { name: 'TextInput', doc: 'Editable text input with focus ring, caret, placeholder, two-way bind, and onSubmit.' },
   { name: 'Toggle', doc: 'Animated pill toggle switch bound to a bool or State<bool>.' },
   { name: 'Slider', doc: 'Draggable numeric slider bound to a number or State<int/float/double>.' },
+  { name: 'Select', doc: 'Dropdown selector bound to a string or State<string> with options.' },
   { name: 'Image', doc: 'Renders PNG/JPEG/WebP image from src with contain/cover/fill fit modes.' },
   { name: 'Modal', doc: 'Full-viewport dim backdrop overlay that centers its dialog child on top of all content.' },
   { name: 'ScrollView', doc: 'Vertically scrollable container with clipping and scrollbar.' },
@@ -70,6 +73,8 @@ const ELEMENT_PROPERTIES = [
   { name: 'bind', snippet: '"bind": "${1:propertyName}"', doc: 'Two-way state binding for TextInput, Toggle, or Slider.' },
   { name: 'src', snippet: '"src": "${1:Assets/logo.png}"', doc: 'Image file path (relative to Views/ or absolute) for Image widget.' },
   { name: 'fit', snippet: '"fit": "${1|contain,cover,fill|}"', doc: 'Aspect-ratio fit mode for Image widget.' },
+  { name: 'columns', snippet: '"columns": ${1:3}', doc: 'Column count for Grid container.' },
+  { name: 'options', snippet: '"options": [\n\t{ "value": "${1:a}", "label": "${2:Option A}" }\n]', doc: 'Options list for Select dropdown.' },
   { name: 'min', snippet: '"min": ${1:0}', doc: 'Minimum value for Slider.' },
   { name: 'max', snippet: '"max": ${1:100}', doc: 'Maximum value for Slider.' },
   { name: 'step', snippet: '"step": ${1:1}', doc: 'Step increment for Slider.' },
@@ -80,6 +85,9 @@ const ELEMENT_PROPERTIES = [
   { name: 'hoverStyle', snippet: '"hoverStyle": {\n\t"background": "@surfaceHover"\n}', doc: 'Style overlay while hovered.' },
   { name: 'pressedStyle', snippet: '"pressedStyle": {\n\t"background": "@surfacePressed"\n}', doc: 'Style overlay while pressed.' },
   { name: 'focusStyle', snippet: '"focusStyle": {\n\t"borderColor": "@accent",\n\t"borderWidth": 2\n}', doc: 'Style overlay while focused (TextInput).' },
+  { name: 'smStyle', snippet: '"smStyle": {\n\t$0\n}', doc: 'Responsive style applied when viewport width < 640px.' },
+  { name: 'mdStyle', snippet: '"mdStyle": {\n\t$0\n}', doc: 'Responsive style applied when viewport width is 640px–1023px.' },
+  { name: 'lgStyle', snippet: '"lgStyle": {\n\t$0\n}', doc: 'Responsive style applied when viewport width >= 1024px.' },
   { name: 'children', snippet: '"children": [\n\t$0\n]', doc: 'Child UI elements.' }
 ];
 

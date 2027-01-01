@@ -1,3 +1,4 @@
+using JsonSharp.Core.Markup;
 using JsonSharp.Core.Styling;
 
 namespace JsonSharp.Core.Layout;
@@ -13,6 +14,8 @@ public sealed class UiNode
     public string? Bind { get; set; }
     public string? Src { get; set; }
     public string? Fit { get; set; }
+    public int Columns { get; set; } = 2;
+    public IReadOnlyList<SelectOption> Options { get; set; } = [];
     public string? OnClick { get; set; }
     public string? OnSubmit { get; set; }
     public string? OnClose { get; set; }
@@ -33,6 +36,9 @@ public sealed class UiNode
     public UiStyle? HoverStyle { get; set; }
     public UiStyle? PressedStyle { get; set; }
     public UiStyle? FocusStyle { get; set; }
+    public UiStyle? SmStyle { get; set; }
+    public UiStyle? MdStyle { get; set; }
+    public UiStyle? LgStyle { get; set; }
     public IReadOnlyDictionary<string, string> Props { get; set; } = EmptyProps;
     public List<UiNode> Children { get; } = [];
     public int? SourceLine { get; set; }
@@ -41,6 +47,9 @@ public sealed class UiNode
     public bool IsHovered { get; set; }
     public bool IsPressed { get; set; }
     public bool IsFocused { get; set; }
+    public bool IsDropdownOpen { get; set; }
+    public int HoveredOptionIndex { get; set; } = -1;
+    public Rect DropdownPopupBounds { get; set; }
     public int CaretIndex { get; set; }
     public int SelectionAnchor { get; set; }
     public float TextScrollX { get; set; }
@@ -48,6 +57,7 @@ public sealed class UiNode
     public float ScrollContentHeight { get; set; }
     public UiStyle? AnimatedStyle { get; set; }
     public float ToggleProgress { get; set; } // 0..1 smooth thumb position
+    public float ViewportWidth { get; set; } = 1024f;
 
     // Computed layout geometry
     public Size DesiredSize { get; set; }
@@ -57,6 +67,7 @@ public sealed class UiNode
     public bool IsScrollable => Type.Equals("ScrollView", StringComparison.OrdinalIgnoreCase);
     public bool IsToggle => Type.Equals("Toggle", StringComparison.OrdinalIgnoreCase);
     public bool IsSlider => Type.Equals("Slider", StringComparison.OrdinalIgnoreCase);
+    public bool IsSelect => Type.Equals("Select", StringComparison.OrdinalIgnoreCase);
     public bool IsModal => Type.Equals("Modal", StringComparison.OrdinalIgnoreCase);
 
     public bool HasSelection => SelectionAnchor != CaretIndex;
@@ -67,6 +78,7 @@ public sealed class UiNode
         IsTextInput ||
         IsToggle ||
         IsSlider ||
+        IsSelect ||
         Type.Equals("Button", StringComparison.OrdinalIgnoreCase) ||
         !string.IsNullOrEmpty(OnClick) ||
         CompiledOnClick is not null;
@@ -86,6 +98,13 @@ public sealed class UiNode
     public UiStyle ResolveEffectiveStyle()
     {
         var effective = Style;
+        if (ViewportWidth < 640f && SmStyle is not null)
+            effective = effective.Merge(SmStyle);
+        else if (ViewportWidth >= 640f && ViewportWidth < 1024f && MdStyle is not null)
+            effective = effective.Merge(MdStyle);
+        else if (ViewportWidth >= 1024f && LgStyle is not null)
+            effective = effective.Merge(LgStyle);
+
         if (IsHovered && HoverStyle is not null)
             effective = effective.Merge(HoverStyle);
         if (IsFocused && FocusStyle is not null)

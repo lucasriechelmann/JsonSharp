@@ -4,6 +4,14 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>JsonSharp.Core</PackageId>
+    <Description>Core JSONC markup parser, Vue/Angular-style bindings, reactive State&lt;T&gt;, keyed tree diffing, Flexbox/Grid/Wrap layout engine, global stylesheets, themes, and hot-reload for JsonSharp.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
 </Project>

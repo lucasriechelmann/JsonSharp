@@ -2,6 +2,8 @@ using JsonSharp.Core.Styling;
 
 namespace JsonSharp.Core.Markup;
 
+public sealed record SelectOption(string Value, string Label);
+
 public sealed record ElementTemplate
 {
     public required string Type { get; init; }
@@ -17,6 +19,8 @@ public sealed record ElementTemplate
     public string? Bind { get; init; }
     public string? Src { get; init; }
     public string? Fit { get; init; }
+    public int? Columns { get; init; }
+    public IReadOnlyList<SelectOption> Options { get; init; } = [];
     public string? OnClick { get; init; }
     public string? OnSubmit { get; init; }
     public string? OnClose { get; init; }
@@ -31,6 +35,12 @@ public sealed record ElementTemplate
     public IReadOnlyDictionary<string, string>? DynamicPressedStyle { get; init; }
     public UiStyle? FocusStyle { get; init; }
     public IReadOnlyDictionary<string, string>? DynamicFocusStyle { get; init; }
+    public UiStyle? SmStyle { get; init; }
+    public IReadOnlyDictionary<string, string>? DynamicSmStyle { get; init; }
+    public UiStyle? MdStyle { get; init; }
+    public IReadOnlyDictionary<string, string>? DynamicMdStyle { get; init; }
+    public UiStyle? LgStyle { get; init; }
+    public IReadOnlyDictionary<string, string>? DynamicLgStyle { get; init; }
     public IReadOnlyDictionary<string, string> Props { get; init; } = EmptyProps;
     public IReadOnlyList<ElementTemplate> Children { get; init; } = [];
     public int? SourceLine { get; init; }

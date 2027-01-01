@@ -24,10 +24,14 @@ public sealed class SkiaRenderer : IDisposable
         if (root is not null)
         {
             var deferredModals = new List<UiNode>();
-            RenderNode(canvas, root, parentOpacity: 1f, caretVisible, deferredModals);
+            var deferredDropdowns = new List<UiNode>();
+            RenderNode(canvas, root, parentOpacity: 1f, caretVisible, deferredModals, deferredDropdowns);
 
             foreach (var modal in deferredModals)
-                RenderModal(canvas, modal, caretVisible);
+                RenderModal(canvas, modal, caretVisible, deferredDropdowns);
+
+            foreach (var dd in deferredDropdowns)
+                RenderDropdownPopup(canvas, dd, viewport);
         }
 
         if (!string.IsNullOrWhiteSpace(errorOverlay))
@@ -36,7 +40,7 @@ public sealed class SkiaRenderer : IDisposable
         }
     }
 
-    private void RenderModal(SKCanvas canvas, UiNode modal, bool caretVisible)
+    private void RenderModal(SKCanvas canvas, UiNode modal, bool caretVisible, List<UiNode> deferredDropdowns)
     {
         var style = modal.ResolveRenderStyle();
         var backdrop = style.Background ?? new UiColor(0, 0, 0, 155);
@@ -51,13 +55,13 @@ public sealed class SkiaRenderer : IDisposable
 
         var nestedModals = new List<UiNode>();
         foreach (var child in modal.Children)
-            RenderNode(canvas, child, parentOpacity: style.Opacity ?? 1f, caretVisible, nestedModals);
+            RenderNode(canvas, child, parentOpacity: style.Opacity ?? 1f, caretVisible, nestedModals, deferredDropdowns);
 
         foreach (var nested in nestedModals)
-            RenderModal(canvas, nested, caretVisible);
+            RenderModal(canvas, nested, caretVisible, deferredDropdowns);
     }
 
-    private void RenderNode(SKCanvas canvas, UiNode node, float parentOpacity, bool caretVisible, List<UiNode> deferredModals)
+    private void RenderNode(SKCanvas canvas, UiNode node, float parentOpacity, bool caretVisible, List<UiNode> deferredModals, List<UiNode> deferredDropdowns)
     {
         if (node.IsModal)
         {
@@ -90,6 +94,14 @@ public sealed class SkiaRenderer : IDisposable
         if (type == "image")
         {
             DrawImage(canvas, node, rect, radius, opacity);
+            return;
+        }
+
+        if (type == "select")
+        {
+            DrawSelectBox(canvas, node, rect, style, radius, opacity);
+            if (node.IsDropdownOpen)
+                deferredDropdowns.Add(node);
             return;
         }
 
@@ -203,7 +215,7 @@ public sealed class SkiaRenderer : IDisposable
 
         if (type == "scrollview")
         {
-            RenderScrollView(canvas, node, rect, radius, opacity, caretVisible, deferredModals);
+            RenderScrollView(canvas, node, rect, radius, opacity, caretVisible, deferredModals, deferredDropdowns);
             return;
         }
 
@@ -217,13 +229,13 @@ public sealed class SkiaRenderer : IDisposable
             }
 
             foreach (var child in node.Children)
-                RenderNode(canvas, child, opacity, caretVisible, deferredModals);
+                RenderNode(canvas, child, opacity, caretVisible, deferredModals, deferredDropdowns);
 
             canvas.RestoreToCount(saveCount);
         }
     }
 
-    private void RenderScrollView(SKCanvas canvas, UiNode node, SKRect rect, float radius, float opacity, bool caretVisible, List<UiNode> deferredModals)
+    private void RenderScrollView(SKCanvas canvas, UiNode node, SKRect rect, float radius, float opacity, bool caretVisible, List<UiNode> deferredModals, List<UiNode> deferredDropdowns)
     {
         int saveCount = canvas.Save();
         if (radius > 0f)
@@ -250,7 +262,7 @@ public sealed class SkiaRenderer : IDisposable
             if (childBottom < rect.Top - 20f || childTop > rect.Bottom + 20f)
                 continue;
 
-            RenderNode(canvas, child, opacity, caretVisible, deferredModals);
+            RenderNode(canvas, child, opacity, caretVisible, deferredModals, deferredDropdowns);
         }
 
         canvas.RestoreToCount(saveCount);
@@ -543,6 +555,109 @@ public sealed class SkiaRenderer : IDisposable
         {
             canvas.DrawText(line, rect.Left + padding, y, SKTextAlign.Left, bodyFont, bodyPaint);
             y += lineH;
+        }
+    }
+
+    private void DrawSelectBox(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float radius, float opacity)
+    {
+        var bg = style.Background ?? new UiColor(30, 30, 46);
+        var borderCol = style.BorderColor ?? (node.IsFocused || node.IsDropdownOpen ? new UiColor(137, 180, 250) : new UiColor(69, 71, 90));
+        var bw = style.BorderWidth ?? (node.IsFocused || node.IsDropdownOpen ? 2f : 1f);
+        var r = radius > 0f ? radius : 8f;
+
+        using var fill = new SKPaint { Color = ToSkColor(bg, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+        canvas.DrawRoundRect(rect, r, r, fill);
+
+        using var border = new SKPaint { Color = ToSkColor(borderCol, opacity), Style = SKPaintStyle.Stroke, StrokeWidth = bw, IsAntialias = true };
+        canvas.DrawRoundRect(rect, r, r, border);
+
+        var pad = style.Padding ?? new Thickness(10f, 14f);
+        var currentVal = node.Text ?? string.Empty;
+        string display = currentVal;
+        foreach (var opt in node.Options)
+        {
+            if (opt.Value.Equals(currentVal, StringComparison.OrdinalIgnoreCase))
+            {
+                display = opt.Label;
+                break;
+            }
+        }
+        if (string.IsNullOrEmpty(display))
+            display = node.Placeholder ?? "Select...";
+
+        var textRect = new SKRect(rect.Left + pad.Left, rect.Top + pad.Top, rect.Right - 28f, rect.Bottom - pad.Bottom);
+        DrawTextBlock(canvas, display, textRect, style, opacity, defaultColor: UiColor.White, centerVertically: true);
+
+        // Draw crisp chevron indicator
+        var chevX = rect.Right - 16f;
+        var chevY = rect.MidY;
+        using var chevPaint = new SKPaint
+        {
+            Color = ToSkColor(style.Color ?? new UiColor(166, 173, 200), opacity),
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 1.8f,
+            StrokeCap = SKStrokeCap.Round,
+            StrokeJoin = SKStrokeJoin.Round,
+            IsAntialias = true
+        };
+        if (node.IsDropdownOpen)
+        {
+            canvas.DrawLine(chevX - 4f, chevY + 2f, chevX, chevY - 2f, chevPaint);
+            canvas.DrawLine(chevX, chevY - 2f, chevX + 4f, chevY + 2f, chevPaint);
+        }
+        else
+        {
+            canvas.DrawLine(chevX - 4f, chevY - 2f, chevX, chevY + 2f, chevPaint);
+            canvas.DrawLine(chevX, chevY + 2f, chevX + 4f, chevY - 2f, chevPaint);
+        }
+    }
+
+    private void RenderDropdownPopup(SKCanvas canvas, UiNode node, Size viewport)
+    {
+        if (node.Options.Count == 0)
+            return;
+
+        const float itemH = 34f;
+        const float padY = 4f;
+        var style = node.ResolveRenderStyle();
+        var popupW = MathF.Max(node.Bounds.Width, 140f);
+        var popupH = node.Options.Count * itemH + padY * 2f;
+        var popupX = node.Bounds.X;
+        var popupY = node.Bounds.Bottom + 4f;
+
+        if (popupY + popupH > viewport.Height - 8f)
+            popupY = MathF.Max(8f, node.Bounds.Y - popupH - 4f);
+
+        node.DropdownPopupBounds = new Rect(popupX, popupY, popupW, popupH);
+        var popupRect = new SKRect(popupX, popupY, popupX + popupW, popupY + popupH);
+
+        using var shadowFilter = SKImageFilter.CreateDropShadowOnly(0, 6, 8, 8, new SKColor(0, 0, 0, 140));
+        using var shadowPaint = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Fill, IsAntialias = true, ImageFilter = shadowFilter };
+        canvas.DrawRoundRect(popupRect, 10f, 10f, shadowPaint);
+
+        var bg = style.Background ?? new UiColor(30, 30, 46);
+        var borderCol = style.BorderColor ?? new UiColor(69, 71, 90);
+        using var bgPaint = new SKPaint { Color = ToSkColor(bg, 1f), Style = SKPaintStyle.Fill, IsAntialias = true };
+        using var borderPaint = new SKPaint { Color = ToSkColor(borderCol, 1f), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+        canvas.DrawRoundRect(popupRect, 10f, 10f, bgPaint);
+        canvas.DrawRoundRect(popupRect, 10f, 10f, borderPaint);
+
+        for (int i = 0; i < node.Options.Count; i++)
+        {
+            var opt = node.Options[i];
+            var rowRect = new SKRect(popupX + 4f, popupY + padY + i * itemH, popupX + popupW - 4f, popupY + padY + (i + 1) * itemH);
+            var isSelected = opt.Value.Equals(node.Text, StringComparison.OrdinalIgnoreCase);
+
+            if (i == node.HoveredOptionIndex || isSelected)
+            {
+                var hi = isSelected ? new SKColor(137, 180, 250, 55) : new SKColor(255, 255, 255, 22);
+                using var hiPaint = new SKPaint { Color = hi, Style = SKPaintStyle.Fill, IsAntialias = true };
+                canvas.DrawRoundRect(rowRect, 6f, 6f, hiPaint);
+            }
+
+            var textRect = new SKRect(rowRect.Left + 10f, rowRect.Top, rowRect.Right - 10f, rowRect.Bottom);
+            var itemStyle = style with { FontWeight = isSelected ? FontWeight.SemiBold : FontWeight.Normal };
+            DrawTextBlock(canvas, opt.Label, textRect, itemStyle, 1f, defaultColor: UiColor.White, centerVertically: true);
         }
     }
 

@@ -6,6 +6,8 @@ obj/
 *.cache
 .vs/
 TestResults/
+artifacts/
+*.nupkg
 
 # Generated VSIX packages (rebuilt by tools/vscode-jsonsharp/install.sh)
 *.vsix

@@ -369,6 +369,15 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var focusCs = GetProp(el, "focusstyle") is not null
             ? EmitTypedStyle(spc, filePath, GetProp(el, "focusstyle"), compiler, activeScope, sb, indent, ref counter)
             : "null";
+        var smCs = GetProp(el, "smstyle") is not null
+            ? EmitTypedStyle(spc, filePath, GetProp(el, "smstyle"), compiler, activeScope, sb, indent, ref counter)
+            : "null";
+        var mdCs = GetProp(el, "mdstyle") is not null
+            ? EmitTypedStyle(spc, filePath, GetProp(el, "mdstyle"), compiler, activeScope, sb, indent, ref counter)
+            : "null";
+        var lgCs = GetProp(el, "lgstyle") is not null
+            ? EmitTypedStyle(spc, filePath, GetProp(el, "lgstyle"), compiler, activeScope, sb, indent, ref counter)
+            : "null";
 
         if (classVar is not null)
         {
@@ -400,7 +409,7 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
             if (bound.HasValue)
             {
                 bindSetterCs = bound.Value.WriteLambda;
-                if (tl == "textinput")
+                if (tl is "textinput" or "select")
                     textCs = $"System.Convert.ToString({bound.Value.ReadCs}, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty";
                 else if (tl == "toggle")
                     isCheckedCs = $"JsonSharp.Core.State.TypedRuntime.IsTruthy({bound.Value.ReadCs})";
@@ -442,6 +451,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var minVal = GetProp(el, "min")?.Num ?? 0;
         var maxVal = GetProp(el, "max")?.Num ?? 100;
         var stepVal = GetProp(el, "step")?.Num ?? 1;
+        var colsVal = Math.Max(1, (int)Math.Round(GetProp(el, "columns")?.Num ?? 2));
+        var optionsCs = EmitSelectOptions(GetProp(el, "options"));
 
         sb.AppendLine($"{pad}var {nodeVar} = new UiNode");
         sb.AppendLine($"{pad}{{");
@@ -453,6 +464,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    Placeholder = {placeholderCs},");
         sb.AppendLine($"{pad}    Src = {srcCs},");
         sb.AppendLine($"{pad}    Fit = {fitCs},");
+        sb.AppendLine($"{pad}    Columns = {colsVal},");
+        if (optionsCs is not null) sb.AppendLine($"{pad}    Options = {optionsCs},");
         if (bindRaw is not null) sb.AppendLine($"{pad}    Bind = {Quote(bindRaw)},");
         sb.AppendLine($"{pad}    IsChecked = {isCheckedCs},");
         sb.AppendLine($"{pad}    ToggleProgress = ({isCheckedCs}) ? 1f : 0f,");
@@ -468,6 +481,9 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    HoverStyle = {hoverCs},");
         sb.AppendLine($"{pad}    PressedStyle = {pressedCs},");
         sb.AppendLine($"{pad}    FocusStyle = {focusCs},");
+        sb.AppendLine($"{pad}    SmStyle = {smCs},");
+        sb.AppendLine($"{pad}    MdStyle = {mdCs},");
+        sb.AppendLine($"{pad}    LgStyle = {lgCs},");
         sb.AppendLine($"{pad}    SourceLine = {el.Line},");
         sb.AppendLine($"{pad}}};");
 
@@ -637,7 +653,9 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         string? type = null, modelType = null, id = null, classAttr = null, key = null, ifExpr = null, forExpr = null;
         string? text = null, label = null, placeholder = null, bind = null, src = null, fit = null, onClick = null, onSubmit = null, onClose = null;
         double? min = null, max = null, step = null;
-        JVal? style = null, hoverStyle = null, pressedStyle = null, focusStyle = null, children = null;
+        int? columns = null;
+        JVal? optionsVal = null;
+        JVal? style = null, hoverStyle = null, pressedStyle = null, focusStyle = null, smStyle = null, mdStyle = null, lgStyle = null, children = null;
         var extraProps = new List<(string K, string V)>();
 
         foreach (var (k, v) in el.Props)
@@ -661,6 +679,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "bind": bind = v.Str; break;
                 case "src": src = v.Str; break;
                 case "fit": fit = v.Str; break;
+                case "columns": columns = Math.Max(1, (int)Math.Round(v.Num)); break;
+                case "options": optionsVal = v; break;
                 case "min": min = v.Num; break;
                 case "max": max = v.Num; break;
                 case "step": step = v.Num; break;
@@ -671,6 +691,9 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "hoverstyle": hoverStyle = v; break;
                 case "pressedstyle": pressedStyle = v; break;
                 case "focusstyle": focusStyle = v; break;
+                case "smstyle": smStyle = v; break;
+                case "mdstyle": mdStyle = v; break;
+                case "lgstyle": lgStyle = v; break;
                 case "children": children = v; break;
                 default: extraProps.Add((k, AsString(v) ?? string.Empty)); break;
             }
@@ -698,6 +721,9 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         if (bind is not null) sb.AppendLine($"{inner}Bind = {Quote(bind)},");
         if (src is not null) sb.AppendLine($"{inner}Src = {Quote(src)},");
         if (fit is not null) sb.AppendLine($"{inner}Fit = {Quote(fit)},");
+        if (columns.HasValue) sb.AppendLine($"{inner}Columns = {columns.Value},");
+        var tplOpts = EmitSelectOptions(optionsVal);
+        if (tplOpts is not null) sb.AppendLine($"{inner}Options = {tplOpts},");
         if (min.HasValue) sb.AppendLine($"{inner}Min = {FmtFloat(min.Value)},");
         if (max.HasValue) sb.AppendLine($"{inner}Max = {FmtFloat(max.Value)},");
         if (step.HasValue) sb.AppendLine($"{inner}Step = {FmtFloat(step.Value)},");
@@ -709,6 +735,9 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         EmitStylePair(spc, filePath, hoverStyle, "HoverStyle", "DynamicHoverStyle", sb, indent + 4);
         EmitStylePair(spc, filePath, pressedStyle, "PressedStyle", "DynamicPressedStyle", sb, indent + 4);
         EmitStylePair(spc, filePath, focusStyle, "FocusStyle", "DynamicFocusStyle", sb, indent + 4);
+        EmitStylePair(spc, filePath, smStyle, "SmStyle", "DynamicSmStyle", sb, indent + 4);
+        EmitStylePair(spc, filePath, mdStyle, "MdStyle", "DynamicMdStyle", sb, indent + 4);
+        EmitStylePair(spc, filePath, lgStyle, "LgStyle", "DynamicLgStyle", sb, indent + 4);
 
         if (extraProps.Count > 0)
         {
@@ -938,6 +967,29 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         "right" => "TextAlign.Right",
         _ => "TextAlign.Left"
     };
+
+    private static string? EmitSelectOptions(JVal? options)
+    {
+        if (options is null || options.Kind != JKind.Array || options.Items is null || options.Items.Count == 0)
+            return null;
+
+        var items = new List<string>();
+        foreach (var item in options.Items)
+        {
+            if (item.Kind == JKind.String)
+            {
+                var v = item.Str ?? string.Empty;
+                items.Add($"new SelectOption({Quote(v)}, {Quote(v)})");
+            }
+            else if (item.Kind == JKind.Object)
+            {
+                var val = AsString(GetProp(item, "value")) ?? string.Empty;
+                var lbl = AsString(GetProp(item, "label")) ?? val;
+                items.Add($"new SelectOption({Quote(val)}, {Quote(lbl)})");
+            }
+        }
+        return $"new SelectOption[] {{ {string.Join(", ", items)} }}";
+    }
 
     private static string? ReadClassString(JVal? v)
     {

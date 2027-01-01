@@ -1,7 +1,7 @@
 {
   "$schema": "./jsonsharp.schema.json",
   "$model": "JsonSharp.Demo.DemoState",
-  // JsonSharp v0.4 Multi-Page App — Sidebar Navigation, Image Widget, Modal Overlay, Global Styles & Typed $model!
+  // JsonSharp v0.6 Multi-Page App — Grid, Wrap, Select Dropdown, Responsive Breakpoints, Sidebar Navigation & Typed $model!
   "type": "Row",
   "style": {
     "width": "100%",
@@ -11,10 +11,11 @@
     "transition": { "background": 200 }
   },
   "children": [
-    // Persistent Left Navigation Sidebar
+    // Persistent Left Navigation Sidebar (responsive smStyle compacts width on <640px!)
     {
       "type": "Column",
       "class": "sidebar",
+      "smStyle": { "width": 156, "padding": 10 },
       "children": [
         {
           "type": "Row",

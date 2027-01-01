@@ -1,0 +1,40 @@
+{
+  "$schema": "./jsonsharp.schema.json",
+  "$model": "JsonSharpApp.AppState",
+  "type": "Column",
+  "style": {
+    "width": "100%",
+    "height": "100%",
+    "padding": 32,
+    "gap": 20,
+    "background": "@bg",
+    "align": "center",
+    "justify": "center"
+  },
+  "children": [
+    {
+      "type": "Column",
+      "class": "card",
+      "style": { "padding": 28, "gap": 16, "align": "center", "width": 420 },
+      "children": [
+        { "type": "Text", "text": "JsonSharpApp", "style": { "fontSize": 26, "fontWeight": "bold", "color": "@purple" } },
+        { "type": "Text", "text": "Count: {{count}}", "style": { "fontSize": 36, "fontWeight": "bold", "color": "@text" } },
+        {
+          "type": "Row",
+          "style": { "gap": 10 },
+          "children": [
+            { "type": "Button", "class": "btn", "label": "-", "onClick": "Decrement" },
+            { "type": "Button", "class": "btn-primary", "label": "+", "onClick": "Increment" },
+            { "type": "Button", "class": "btn", "label": "Reset", "onClick": "Reset" }
+          ]
+        },
+        {
+          "type": "Toggle",
+          "bind": "isDarkMode",
+          "label": "{{isDarkMode ? 'Dark Mode' : 'Light Mode'}}",
+          "style": { "background": "@accent", "borderColor": "@surfaceAlt", "color": "@text" }
+        }
+      ]
+    }
+  ]
+}

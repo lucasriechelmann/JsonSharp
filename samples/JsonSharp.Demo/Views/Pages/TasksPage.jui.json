@@ -33,10 +33,11 @@
       ]
     },
 
-    // Reusable StatCard Components Row + Animated Slot Progress Bar
+    // Reusable StatCard Components in a Responsive 3-Column Grid (auto-collapses to 1 column on <640px!)
     {
-      "type": "Row",
-      "style": { "gap": 12, "align": "stretch" },
+      "type": "Grid",
+      "columns": 3,
+      "style": { "gap": 12 },
       "children": [
         { "type": "StatCard", "title": "Total Tasks", "value": "{{totalCount}}", "accent": "@accent" },
         { "type": "StatCard", "title": "Remaining", "value": "{{activeCount}}", "accent": "@warning" },
@@ -97,10 +98,10 @@
       ]
     },
 
-    // Filter Tabs Row
+    // Filter Tabs in a Wrapping Flow Container
     {
-      "type": "Row",
-      "style": { "gap": 8, "align": "center" },
+      "type": "Wrap",
+      "style": { "gap": 8 },
       "children": [
         { "type": "FilterTab", "label": "All ({{totalCount}})", "active": "{{filter == 'all'}}", "onClick": "SetFilter('all')" },
         { "type": "FilterTab", "label": "Active ({{activeCount}})", "active": "{{filter == 'active'}}", "onClick": "SetFilter('active')" },

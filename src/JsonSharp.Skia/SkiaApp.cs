@@ -321,6 +321,12 @@ public sealed class SkiaApp : IDisposable
         if (button != MouseButton.Left) return;
         var res = _hitTester.OnPointerDown(_session.Root, mouse.Position.X, mouse.Position.Y);
         ResetCaretBlink();
+        if (res.SelectedDropdown is not null && res.SelectedOptionValue is not null)
+        {
+            _session.SelectDropdownOption(res.SelectedDropdown, res.SelectedOptionValue);
+            _forceRepaint = true;
+            return;
+        }
         if (res.DismissedModal is not null)
         {
             _session.DispatchCloseModal(res.DismissedModal);

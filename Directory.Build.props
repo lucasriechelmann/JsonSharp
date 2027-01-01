@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.6.0</Version>
+    <Authors>Lucas Riechelmann</Authors>
+    <Company>JsonSharp</Company>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/lucasriechelmann/JsonSharp</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/lucasriechelmann/JsonSharp.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>json;ui;skiasharp;silknet;dotnet;gui;framework;xaml-alternative</PackageTags>
+  </PropertyGroup>
+</Project>

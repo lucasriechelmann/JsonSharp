@@ -188,13 +188,22 @@ public sealed class TreeReconciler
         var evaluatedFocus = merged.FocusStyle is not null || merged.DynamicFocusStyle is not null
             ? EvaluateDynamicStyle(merged.FocusStyle ?? UiStyle.Empty, merged.DynamicFocusStyle, rootState, activeScope, theme)
             : null;
+        var evaluatedSm = template.SmStyle is not null || template.DynamicSmStyle is not null
+            ? EvaluateDynamicStyle(template.SmStyle ?? UiStyle.Empty, template.DynamicSmStyle, rootState, activeScope, theme)
+            : null;
+        var evaluatedMd = template.MdStyle is not null || template.DynamicMdStyle is not null
+            ? EvaluateDynamicStyle(template.MdStyle ?? UiStyle.Empty, template.DynamicMdStyle, rootState, activeScope, theme)
+            : null;
+        var evaluatedLg = template.LgStyle is not null || template.DynamicLgStyle is not null
+            ? EvaluateDynamicStyle(template.LgStyle ?? UiStyle.Empty, template.DynamicLgStyle, rootState, activeScope, theme)
+            : null;
 
         string? textValue = null;
         bool isChecked = false;
         float numericValue = 0f;
         var typeLower = template.Type.ToLowerInvariant();
 
-        if (typeLower == "textinput" && !string.IsNullOrWhiteSpace(template.Bind))
+        if ((typeLower is "textinput" or "select") && !string.IsNullOrWhiteSpace(template.Bind))
         {
             var bound = ExpressionEvaluator.Evaluate(template.Bind, rootState, activeScope);
             textValue = bound?.ToString() ?? string.Empty;
@@ -227,6 +236,8 @@ public sealed class TreeReconciler
             Bind = template.Bind,
             Src = template.Src is not null ? ExpressionEvaluator.Interpolate(template.Src, rootState, activeScope) : null,
             Fit = template.Fit,
+            Columns = template.Columns ?? 2,
+            Options = template.Options,
             OnClick = template.OnClick,
             OnSubmit = template.OnSubmit,
             OnClose = template.OnClose,
@@ -241,6 +252,9 @@ public sealed class TreeReconciler
             HoverStyle = evaluatedHover,
             PressedStyle = evaluatedPressed,
             FocusStyle = evaluatedFocus,
+            SmStyle = evaluatedSm,
+            MdStyle = evaluatedMd,
+            LgStyle = evaluatedLg,
             Props = template.Props,
             SourceLine = template.SourceLine
         };
@@ -356,18 +370,30 @@ public sealed class TreeReconciler
 
         if (prev.HoverStyle != next.HoverStyle ||
             prev.PressedStyle != next.PressedStyle ||
-            prev.FocusStyle != next.FocusStyle)
+            prev.FocusStyle != next.FocusStyle ||
+            prev.SmStyle != next.SmStyle ||
+            prev.MdStyle != next.MdStyle ||
+            prev.LgStyle != next.LgStyle)
         {
             prev.HoverStyle = next.HoverStyle;
             prev.PressedStyle = next.PressedStyle;
             prev.FocusStyle = next.FocusStyle;
-            if (prev.IsHovered || prev.IsPressed || prev.IsFocused)
-            {
-                layoutDirty = true;
-                paintDirty = true;
-            }
+            prev.SmStyle = next.SmStyle;
+            prev.MdStyle = next.MdStyle;
+            prev.LgStyle = next.LgStyle;
+            layoutDirty = true;
+            paintDirty = true;
             nodeChanged = true;
         }
+
+        if (prev.Columns != next.Columns)
+        {
+            prev.Columns = next.Columns;
+            layoutDirty = true;
+            paintDirty = true;
+        }
+
+        prev.Options = next.Options;
 
         prev.Bind = next.Bind;
         prev.OnClick = next.OnClick;

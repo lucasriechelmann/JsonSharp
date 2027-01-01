@@ -16,6 +16,14 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>JsonSharp.Skia</PackageId>
+    <Description>GPU-accelerated SkiaSharp + Silk.NET desktop renderer, hit-tester, animations, shadows, and native input host for JsonSharp.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
 </Project>

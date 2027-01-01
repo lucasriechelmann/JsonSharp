@@ -13,9 +13,17 @@ public sealed class LayoutEngine
 
     public void ComputeLayout(UiNode root, Size viewportSize)
     {
+        PropagateViewportWidth(root, viewportSize.Width);
         Measure(root, viewportSize);
         Arrange(root, new Rect(0, 0, viewportSize.Width, viewportSize.Height));
         ArrangeModals(root, viewportSize);
+    }
+
+    private static void PropagateViewportWidth(UiNode node, float width)
+    {
+        node.ViewportWidth = width;
+        foreach (var child in node.Children)
+            PropagateViewportWidth(child, width);
     }
 
     private void ArrangeModals(UiNode node, Size viewportSize)
@@ -100,6 +108,20 @@ public sealed class LayoutEngine
 
             case "slider":
                 contentSize = new Size(160f, 24f);
+                break;
+
+            case "select":
+                var selLabel = GetSelectedDisplayLabel(node);
+                var measuredSel = MeasureTextContent(selLabel, style, float.PositiveInfinity);
+                contentSize = new Size(MathF.Max(140f, measuredSel.Width + 28f), MathF.Max(20f, measuredSel.Height));
+                break;
+
+            case "grid":
+                contentSize = MeasureGrid(node, new Size(maxInnerW, maxInnerH), style.Gap ?? 0f);
+                break;
+
+            case "wrap":
+                contentSize = MeasureWrap(node, new Size(maxInnerW, maxInnerH), style.Gap ?? 0f);
                 break;
 
             case "image":
@@ -204,6 +226,12 @@ public sealed class LayoutEngine
                 break;
             case "row":
                 ArrangeStack(node, isRow: true, innerRect, style);
+                break;
+            case "grid":
+                ArrangeGrid(node, innerRect, style.Gap ?? 0f);
+                break;
+            case "wrap":
+                ArrangeWrap(node, innerRect, style.Gap ?? 0f);
                 break;
             case "button":
                 ArrangeStack(node, isRow: true, innerRect, style with
@@ -446,9 +474,147 @@ public sealed class LayoutEngine
             return style.Padding.Value;
         if (node.Type.Equals("Button", StringComparison.OrdinalIgnoreCase))
             return new Thickness(10f, 18f);
-        if (node.Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase))
+        if (node.Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase) ||
+            node.Type.Equals("Select", StringComparison.OrdinalIgnoreCase))
             return new Thickness(10f, 14f);
         return Thickness.Zero;
+    }
+
+    private static string GetSelectedDisplayLabel(UiNode node)
+    {
+        var current = node.Text ?? string.Empty;
+        foreach (var opt in node.Options)
+        {
+            if (opt.Value.Equals(current, StringComparison.OrdinalIgnoreCase))
+                return opt.Label;
+        }
+        return !string.IsNullOrEmpty(current) ? current : (node.Placeholder ?? "Select...");
+    }
+
+    private Size MeasureGrid(UiNode node, Size innerAvailable, float gap)
+    {
+        if (node.Children.Count == 0)
+            return Size.Zero;
+
+        var cols = Math.Max(1, node.Columns);
+        // Responsive auto-collapse: on narrow viewports (<640px), cap multi-column grids to 1 column
+        if (node.ViewportWidth < 640f && cols > 1)
+            cols = 1;
+
+        var totalGapX = gap * (cols - 1);
+        var colW = float.IsFinite(innerAvailable.Width)
+            ? MathF.Max(1f, (innerAvailable.Width - totalGapX) / cols)
+            : 200f;
+
+        float totalH = 0f;
+        int rows = (int)MathF.Ceiling(node.Children.Count / (float)cols);
+        for (int r = 0; r < rows; r++)
+        {
+            float rowH = 0f;
+            for (int c = 0; c < cols; c++)
+            {
+                int idx = r * cols + c;
+                if (idx >= node.Children.Count) break;
+                var sz = Measure(node.Children[idx], new Size(colW, float.PositiveInfinity));
+                rowH = MathF.Max(rowH, sz.Height);
+            }
+            totalH += rowH;
+            if (r > 0) totalH += gap;
+        }
+
+        return new Size(cols * colW + totalGapX, totalH);
+    }
+
+    private void ArrangeGrid(UiNode node, Rect innerRect, float gap)
+    {
+        if (node.Children.Count == 0)
+            return;
+
+        var cols = Math.Max(1, node.Columns);
+        if (node.ViewportWidth < 640f && cols > 1)
+            cols = 1;
+
+        var totalGapX = gap * (cols - 1);
+        var colW = MathF.Max(1f, (innerRect.Width - totalGapX) / cols);
+
+        float cursorY = innerRect.Y;
+        int rows = (int)MathF.Ceiling(node.Children.Count / (float)cols);
+        for (int r = 0; r < rows; r++)
+        {
+            float rowH = 0f;
+            for (int c = 0; c < cols; c++)
+            {
+                int idx = r * cols + c;
+                if (idx >= node.Children.Count) break;
+                rowH = MathF.Max(rowH, node.Children[idx].DesiredSize.Height);
+            }
+
+            for (int c = 0; c < cols; c++)
+            {
+                int idx = r * cols + c;
+                if (idx >= node.Children.Count) break;
+                var childX = innerRect.X + c * (colW + gap);
+                Arrange(node.Children[idx], new Rect(childX, cursorY, colW, rowH));
+            }
+
+            cursorY += rowH + gap;
+        }
+    }
+
+    private Size MeasureWrap(UiNode node, Size innerAvailable, float gap)
+    {
+        if (node.Children.Count == 0)
+            return Size.Zero;
+
+        var maxW = float.IsFinite(innerAvailable.Width) ? innerAvailable.Width : float.PositiveInfinity;
+        float lineW = 0f, lineH = 0f, totalW = 0f, totalH = 0f;
+
+        foreach (var child in node.Children)
+        {
+            var sz = Measure(child, new Size(maxW, innerAvailable.Height));
+            if (lineW > 0f && lineW + gap + sz.Width > maxW)
+            {
+                totalW = MathF.Max(totalW, lineW);
+                totalH += lineH + gap;
+                lineW = sz.Width;
+                lineH = sz.Height;
+            }
+            else
+            {
+                lineW = lineW > 0f ? lineW + gap + sz.Width : sz.Width;
+                lineH = MathF.Max(lineH, sz.Height);
+            }
+        }
+
+        totalW = MathF.Max(totalW, lineW);
+        totalH += lineH;
+        return new Size(totalW, totalH);
+    }
+
+    private void ArrangeWrap(UiNode node, Rect innerRect, float gap)
+    {
+        if (node.Children.Count == 0)
+            return;
+
+        float cursorX = innerRect.X;
+        float cursorY = innerRect.Y;
+        float lineH = 0f;
+
+        foreach (var child in node.Children)
+        {
+            var sz = child.DesiredSize;
+            var w = MathF.Min(sz.Width, innerRect.Width);
+            if (cursorX > innerRect.X && cursorX + w > innerRect.Right + 0.5f)
+            {
+                cursorX = innerRect.X;
+                cursorY += lineH + gap;
+                lineH = 0f;
+            }
+
+            Arrange(child, new Rect(cursorX, cursorY, w, sz.Height));
+            cursorX += w + gap;
+            lineH = MathF.Max(lineH, sz.Height);
+        }
     }
 
     private static float? ResolveExplicitLength(Length? length, float available)

@@ -9,7 +9,9 @@ public readonly record struct PointerUpdateResult(
     UiNode? ClickedNode = null,
     UiNode? DraggedSlider = null,
     float SliderRatio = 0f,
-    UiNode? DismissedModal = null);
+    UiNode? DismissedModal = null,
+    UiNode? SelectedDropdown = null,
+    string? SelectedOptionValue = null);
 
 public sealed class HitTester
 {
@@ -31,6 +33,18 @@ public sealed class HitTester
     public UiNode? PressedNode => _pressed;
     public UiNode? FocusedNode => _focused;
     public UiNode? DraggingSlider => _draggingSlider;
+
+    public static UiNode? FindOpenDropdown(UiNode? node)
+    {
+        if (node is null) return null;
+        if (node.IsSelect && node.IsDropdownOpen) return node;
+        foreach (var child in node.Children)
+        {
+            var found = FindOpenDropdown(child);
+            if (found is not null) return found;
+        }
+        return null;
+    }
 
     public static UiNode? FindTopmostModal(UiNode? node)
     {
@@ -111,6 +125,20 @@ public sealed class HitTester
             return default;
         }
 
+        // Hover highlight inside an open Select dropdown popup
+        var openDropdown = FindOpenDropdown(root);
+        if (openDropdown is not null && openDropdown.DropdownPopupBounds.Contains(x, y))
+        {
+            var optIdx = (int)((y - openDropdown.DropdownPopupBounds.Y - 4f) / 34f);
+            if (optIdx < 0 || optIdx >= openDropdown.Options.Count) optIdx = -1;
+            if (optIdx != openDropdown.HoveredOptionIndex)
+            {
+                openDropdown.HoveredOptionIndex = optIdx;
+                return new PointerUpdateResult(true, false);
+            }
+            return default;
+        }
+
         var hit = HitTestInteractive(root, x, y);
         if (ReferenceEquals(hit, _hovered))
             return default;
@@ -149,6 +177,29 @@ public sealed class HitTester
 
     public PointerUpdateResult OnPointerDown(UiNode? root, float x, float y)
     {
+        // Check open Select dropdown popup first (topmost overlay)
+        var openDropdown = FindOpenDropdown(root);
+        if (openDropdown is not null)
+        {
+            if (openDropdown.DropdownPopupBounds.Contains(x, y))
+            {
+                var optIdx = (int)((y - openDropdown.DropdownPopupBounds.Y - 4f) / 34f);
+                if (optIdx >= 0 && optIdx < openDropdown.Options.Count)
+                {
+                    return new PointerUpdateResult(true, false,
+                        SelectedDropdown: openDropdown,
+                        SelectedOptionValue: openDropdown.Options[optIdx].Value);
+                }
+            }
+            // Clicked outside popup (and not toggling the select box itself) -> close dropdown
+            if (!openDropdown.Bounds.Contains(x, y))
+            {
+                openDropdown.IsDropdownOpen = false;
+                openDropdown.HoveredOptionIndex = -1;
+                return new PointerUpdateResult(true, false);
+            }
+        }
+
         var hit = HitTestInteractive(root, x, y);
         bool paintDirty = false;
         bool layoutDirty = false;
