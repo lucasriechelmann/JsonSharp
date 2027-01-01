@@ -16,6 +16,12 @@
 
   <ItemGroup>
     <AdditionalFiles Include="Views\**\*.jui.json" />
+    <EmbeddedResource Include="Views\styles.json" />
+    <EmbeddedResource Include="Views\theme.json" Condition="Exists('Views\theme.json')" />
+    <EmbeddedResource Include="Views\Assets\**\*" Condition="Exists('Views\Assets')" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <None Update="Views\**\*.jui.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

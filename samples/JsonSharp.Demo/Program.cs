@@ -16,11 +16,17 @@ if (args.Contains("--legacy", StringComparer.OrdinalIgnoreCase) ||
     args.Contains("--compiled", StringComparer.OrdinalIgnoreCase))
 {
     var themePath = Path.Combine(viewDir, "theme.json");
-    var legacyTheme = File.Exists(themePath) ? UiTheme.LoadFromFile(themePath) : UiTheme.CreateDefault();
-    var styleSheet = StyleSheet.LoadForViewDirectory(viewDir);
+    var entryAsm = typeof(DemoState).Assembly;
+    var legacyTheme = File.Exists(themePath)
+        ? UiTheme.LoadFromFile(themePath)
+        : UiTheme.LoadFromEmbeddedResource(entryAsm);
+    var styleSheet = Directory.Exists(viewDir) && File.Exists(Path.Combine(viewDir, "styles.json"))
+        ? StyleSheet.LoadForViewDirectory(viewDir)
+        : StyleSheet.LoadFromEmbeddedResources(entryAsm);
     var demoState = new DemoState();
 
-    using var legacySession = args.Contains("--compiled", StringComparer.OrdinalIgnoreCase)
+    var useCompiled = args.Contains("--compiled", StringComparer.OrdinalIgnoreCase) || !File.Exists(viewPath);
+    using var legacySession = useCompiled
         ? UiSession.FromCompiled(
             GeneratedViews.AppView.CreateCompiledBuilder(),
             demoState,
@@ -46,7 +52,7 @@ if (args.Contains("--legacy", StringComparer.OrdinalIgnoreCase) ||
 var galleryState = new GalleryState();
 var theme = UiTheme.CreateCatppuccin();
 var logoCandidate = Path.Combine(viewDir, "Assets", "jsonsharp-logo.png");
-var logoPath = File.Exists(logoCandidate) ? logoCandidate : null;
+var logoPath = File.Exists(logoCandidate) ? logoCandidate : "Assets/jsonsharp-logo.png";
 
 UiSession? sessionRef = null;
 using var session = UiSession.FromBuilder(

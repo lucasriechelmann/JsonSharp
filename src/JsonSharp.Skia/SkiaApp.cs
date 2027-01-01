@@ -153,21 +153,25 @@ public sealed class SkiaApp : IDisposable, IWindowController
         {
             var candidates = new List<string>();
             var baseDir = AppContext.BaseDirectory;
+            var searchDirs = new List<string> { baseDir };
             foreach (var rid in rids)
             {
                 var nativeDir = Path.Combine(baseDir, "runtimes", rid, "native");
-                if (!Directory.Exists(nativeDir))
-                    continue;
+                if (Directory.Exists(nativeDir))
+                    searchDirs.Add(nativeDir);
+            }
 
-                var exact = Path.Combine(nativeDir, name);
-                if (File.Exists(exact))
+            foreach (var dir in searchDirs)
+            {
+                var exact = Path.Combine(dir, name);
+                if (File.Exists(exact) && !candidates.Contains(exact))
                     candidates.Add(exact);
 
                 var fileNameOnly = Path.GetFileName(name);
                 if (!string.Equals(fileNameOnly, name, StringComparison.Ordinal))
                 {
-                    var byName = Path.Combine(nativeDir, fileNameOnly);
-                    if (File.Exists(byName))
+                    var byName = Path.Combine(dir, fileNameOnly);
+                    if (File.Exists(byName) && !candidates.Contains(byName))
                         candidates.Add(byName);
                 }
 
@@ -175,7 +179,7 @@ public sealed class SkiaApp : IDisposable, IWindowController
                 if (OperatingSystem.IsLinux() && fileNameOnly.Contains(".so", StringComparison.Ordinal))
                 {
                     var stem = fileNameOnly[..(fileNameOnly.IndexOf(".so", StringComparison.Ordinal) + 3)];
-                    foreach (var file in Directory.EnumerateFiles(nativeDir, stem + "*"))
+                    foreach (var file in Directory.EnumerateFiles(dir, stem + "*"))
                     {
                         if (!candidates.Contains(file))
                             candidates.Add(file);
@@ -202,13 +206,17 @@ public sealed class SkiaApp : IDisposable, IWindowController
             NativeLibrary.SetDllImportResolver(asm, (libraryName, _, _) =>
             {
                 var baseDir = AppContext.BaseDirectory;
+                var searchDirs = new List<string> { baseDir };
                 foreach (var rid in rids)
                 {
                     var nativeDir = Path.Combine(baseDir, "runtimes", rid, "native");
-                    if (!Directory.Exists(nativeDir))
-                        continue;
+                    if (Directory.Exists(nativeDir))
+                        searchDirs.Add(nativeDir);
+                }
 
-                    var direct = Path.Combine(nativeDir, libraryName);
+                foreach (var dir in searchDirs)
+                {
+                    var direct = Path.Combine(dir, libraryName);
                     if (File.Exists(direct) && NativeLibrary.TryLoad(direct, out var h1))
                         return h1;
 
@@ -217,7 +225,7 @@ public sealed class SkiaApp : IDisposable, IWindowController
                         var prefix = libraryName.StartsWith("lib", StringComparison.Ordinal) ? libraryName : "lib" + libraryName;
                         var soIdx = prefix.IndexOf(".so", StringComparison.Ordinal);
                         var stem = soIdx >= 0 ? prefix[..(soIdx + 3)] : prefix + ".so";
-                        foreach (var file in Directory.EnumerateFiles(nativeDir, stem + "*"))
+                        foreach (var file in Directory.EnumerateFiles(dir, stem + "*"))
                         {
                             if (NativeLibrary.TryLoad(file, out var h2))
                                 return h2;
@@ -235,6 +243,9 @@ public sealed class SkiaApp : IDisposable, IWindowController
 
     public void Run()
     {
+        // Explicit registration required for NativeAOT / IL trimming (Silk.NET otherwise scans via reflection)
+        Silk.NET.Windowing.Glfw.GlfwWindowing.RegisterPlatform();
+        Silk.NET.Input.Glfw.GlfwInput.RegisterPlatform();
         EnsureNativeLibraryResolver();
 
         var winOptions = WindowOptions.Default;
@@ -286,18 +297,32 @@ public sealed class SkiaApp : IDisposable, IWindowController
 
     private void TryApplyWindowIcon()
     {
-        if (_window is null || string.IsNullOrWhiteSpace(_options.IconPath) || !File.Exists(_options.IconPath))
+        if (_window is null || string.IsNullOrWhiteSpace(_options.IconPath))
             return;
 
         try
         {
-            using var decoded = SKBitmap.Decode(_options.IconPath);
+            SKBitmap? decoded = null;
+            if (File.Exists(_options.IconPath))
+            {
+                decoded = SKBitmap.Decode(_options.IconPath);
+            }
+            else
+            {
+                using var stream = JsonSharp.Core.EmbeddedResources.OpenStream(System.Reflection.Assembly.GetEntryAssembly(), _options.IconPath);
+                if (stream is not null)
+                    decoded = SKBitmap.Decode(stream);
+            }
+
             if (decoded is null) return;
-            using var rgba = new SKBitmap(decoded.Width, decoded.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-            decoded.CopyTo(rgba, SKColorType.Rgba8888);
-            var bytes = rgba.GetPixelSpan().ToArray();
-            var icon = new Silk.NET.Core.RawImage(rgba.Width, rgba.Height, bytes);
-            _window.SetWindowIcon(ref icon);
+            using (decoded)
+            {
+                using var rgba = new SKBitmap(decoded.Width, decoded.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+                decoded.CopyTo(rgba, SKColorType.Rgba8888);
+                var bytes = rgba.GetPixelSpan().ToArray();
+                var icon = new Silk.NET.Core.RawImage(rgba.Width, rgba.Height, bytes);
+                _window.SetWindowIcon(ref icon);
+            }
         }
         catch
         {

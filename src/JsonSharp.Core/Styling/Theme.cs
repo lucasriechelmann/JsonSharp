@@ -286,6 +286,14 @@ public sealed class UiTheme
     public static UiTheme LoadFromFile(string path, string? activePalette = null) =>
         LoadFromJson(File.ReadAllText(path), activePalette);
 
+    public static UiTheme LoadFromEmbeddedResource(System.Reflection.Assembly? assembly = null, string logicalPath = "theme.json", string? activePalette = null)
+    {
+        var json = EmbeddedResources.ReadText(assembly, logicalPath);
+        return !string.IsNullOrWhiteSpace(json)
+            ? LoadFromJson(json, activePalette)
+            : CreateDefault();
+    }
+
     public void SetPalette(string name, Dictionary<string, string> tokens)
     {
         if (!_palettes.TryGetValue(name, out var existing))

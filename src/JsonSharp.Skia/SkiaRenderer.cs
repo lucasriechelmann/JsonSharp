@@ -15,6 +15,7 @@ public sealed class SkiaRenderer : IDisposable
     private readonly ConcurrentDictionary<string, ICustomSkiaWidget> _customWidgets = new(StringComparer.OrdinalIgnoreCase);
 
     public string? BaseDirectory { get; set; }
+    public System.Reflection.Assembly? ResourceAssembly { get; set; } = System.Reflection.Assembly.GetEntryAssembly();
 
     public SkiaRenderer(SkiaTextMeasurer textMeasurer)
     {
@@ -1914,14 +1915,31 @@ public sealed class SkiaRenderer : IDisposable
             }
         }
 
-        if (resolved is null)
-            return null;
+        if (resolved is not null)
+        {
+            return _imageCache.GetOrAdd(resolved, static path =>
+            {
+                try
+                {
+                    using var data = SKData.Create(path);
+                    return data is not null ? SKImage.FromEncodedData(data) : null;
+                }
+                catch
+                {
+                    return null;
+                }
+            });
+        }
 
-        return _imageCache.GetOrAdd(resolved, static path =>
+        // Fallback: load embedded resource from executable (zero external Views/ folder in Release / NativeAOT!)
+        var cacheKey = "res://" + src;
+        return _imageCache.GetOrAdd(cacheKey, _ =>
         {
             try
             {
-                using var data = SKData.Create(path);
+                using var stream = JsonSharp.Core.EmbeddedResources.OpenStream(ResourceAssembly, src);
+                if (stream is null) return null;
+                using var data = SKData.Create(stream);
                 return data is not null ? SKImage.FromEncodedData(data) : null;
             }
             catch

@@ -19,6 +19,14 @@
 
   <ItemGroup>
     <AdditionalFiles Include="Views\**\*.jui.json" />
+    <!-- Embed styles, theme, and image assets directly inside the executable so Release/AOT builds need no external Views/ folder -->
+    <EmbeddedResource Include="Views\theme.json" />
+    <EmbeddedResource Include="Views\styles.json" />
+    <EmbeddedResource Include="Views\Assets\**\*" />
+  </ItemGroup>
+
+  <!-- Only copy raw Views/ files to output in Debug builds for live hot-reload -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <None Update="Views\**\*.jui.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

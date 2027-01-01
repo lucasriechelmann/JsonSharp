@@ -108,6 +108,23 @@ public sealed class StyleSheet
         return sheet;
     }
 
+    public static StyleSheet LoadFromEmbeddedResources(System.Reflection.Assembly? assembly = null)
+    {
+        var sheet = new StyleSheet();
+        var mainJson = EmbeddedResources.ReadText(assembly, "styles.json");
+        if (!string.IsNullOrWhiteSpace(mainJson))
+            sheet.LoadFromJson(mainJson);
+
+        foreach (var resName in EmbeddedResources.FindNamesEndingWith(assembly, ".styles.json"))
+        {
+            var json = EmbeddedResources.ReadText(assembly, resName);
+            if (!string.IsNullOrWhiteSpace(json))
+                sheet.LoadFromJson(json);
+        }
+
+        return sheet;
+    }
+
     public ResolvedStyleLayers ResolveClasses(string? classList)
     {
         if (string.IsNullOrWhiteSpace(classList) || _classes.Count == 0)

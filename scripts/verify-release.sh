@@ -5,15 +5,15 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 echo "==> [1/6] Debug build & unit tests"
-dotnet build JsonSharp.slnx --no-restore
-dotnet test JsonSharp.slnx --no-build
+dotnet build JsonSharp.slnx --no-restore -p:EnableWindowsTargeting=true
+dotnet test JsonSharp.slnx --no-build -p:EnableWindowsTargeting=true
 
 echo "==> [2/6] Release build"
-dotnet build JsonSharp.slnx -c Release --no-restore
+dotnet build JsonSharp.slnx -c Release --no-restore -p:EnableWindowsTargeting=true
 
 echo "==> [3/6] Pack NuGet packages -> artifacts/nupkg"
 rm -rf artifacts/nupkg
-dotnet pack JsonSharp.slnx -c Release --no-build -o artifacts/nupkg
+dotnet pack JsonSharp.slnx -c Release --no-build -p:EnableWindowsTargeting=true -o artifacts/nupkg
 ls -lh artifacts/nupkg
 
 echo "==> [4/6] Regenerate JSON Schemas"
