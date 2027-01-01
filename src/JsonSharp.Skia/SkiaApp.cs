@@ -816,6 +816,42 @@ public sealed class SkiaApp : IDisposable, IWindowController
             }
         }
 
+        // Keyboard navigation when a right-click ContextMenu is open (Up/Down/Enter/Escape)
+        if (_session.ActiveContextMenu is { } openMenu)
+        {
+            if (key == Key.Escape)
+            {
+                _session.CloseContextMenu();
+                _forceRepaint = true;
+                return;
+            }
+            if (key is Key.Down or Key.Up && openMenu.Items.Count > 0)
+            {
+                var step = key == Key.Down ? 1 : -1;
+                var idx = openMenu.HoveredIndex;
+                for (int tries = 0; tries < openMenu.Items.Count; tries++)
+                {
+                    idx = idx < 0
+                        ? (step > 0 ? 0 : openMenu.Items.Count - 1)
+                        : (idx + step + openMenu.Items.Count) % openMenu.Items.Count;
+                    if (!openMenu.Items[idx].Separator)
+                    {
+                        openMenu.HoveredIndex = idx;
+                        _session.MarkPaintDirty();
+                        _forceRepaint = true;
+                        break;
+                    }
+                }
+                return;
+            }
+            if (key is Key.Enter or Key.KeypadEnter or Key.Space && openMenu.HoveredIndex >= 0)
+            {
+                _session.DispatchContextMenuItem(openMenu.HoveredIndex);
+                _forceRepaint = true;
+                return;
+            }
+        }
+
         // Global Tab / Shift+Tab focus cycling across all interactive controls
         if (key == Key.Tab)
         {
@@ -1099,6 +1135,51 @@ public sealed class SkiaApp : IDisposable, IWindowController
                 if (_session.SelectTab(focused, focused.Options[nextIdx].Value))
                     _forceRepaint = true;
                 return;
+            }
+
+            if (focused.IsSelect && focused.Options.Count > 0)
+            {
+                if (key is Key.Down or Key.Up)
+                {
+                    if (!focused.IsDropdownOpen)
+                    {
+                        focused.IsDropdownOpen = true;
+                        focused.HoveredOptionIndex = 0;
+                        for (int i = 0; i < focused.Options.Count; i++)
+                        {
+                            if (string.Equals(focused.Options[i].Value, focused.Text, StringComparison.OrdinalIgnoreCase))
+                            {
+                                focused.HoveredOptionIndex = i;
+                                break;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        var delta = key == Key.Down ? 1 : -1;
+                        focused.HoveredOptionIndex = focused.HoveredOptionIndex < 0
+                            ? 0
+                            : (focused.HoveredOptionIndex + delta + focused.Options.Count) % focused.Options.Count;
+                    }
+                    _session.MarkPaintDirty();
+                    _forceRepaint = true;
+                    return;
+                }
+                if (key is Key.Enter or Key.KeypadEnter or Key.Space && focused.IsDropdownOpen &&
+                    focused.HoveredOptionIndex >= 0 && focused.HoveredOptionIndex < focused.Options.Count)
+                {
+                    _session.SelectDropdownOption(focused, focused.Options[focused.HoveredOptionIndex].Value);
+                    _forceRepaint = true;
+                    return;
+                }
+                if (key == Key.Escape && focused.IsDropdownOpen)
+                {
+                    focused.IsDropdownOpen = false;
+                    focused.HoveredOptionIndex = -1;
+                    _session.MarkPaintDirty();
+                    _forceRepaint = true;
+                    return;
+                }
             }
 
             if (focused.IsSlider && key is Key.Left or Key.Right)

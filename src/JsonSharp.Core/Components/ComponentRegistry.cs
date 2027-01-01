@@ -22,6 +22,7 @@ public sealed class ComponentRegistry
         RegisterBuiltIn("Wrap", "Horizontal wrapping flow container for chips, tags, and responsive cards.", true, ["style", "smStyle", "mdStyle", "lgStyle"]);
         RegisterBuiltIn("Box", "Generic container/card box with background, border, padding, and alignment.", true, ["style", "hoverStyle", "pressedStyle", "onClick"]);
         RegisterBuiltIn("Text", "Renders styled text with optional {{expression}} interpolation.", false, ["text", "style"]);
+        RegisterBuiltIn("Markdown", "Renders formatted Markdown (headings, bold, italic, inline code, links, lists, blockquotes, and fenced code blocks).", false, ["text", "style"]);
         RegisterBuiltIn("Button", "Interactive clickable button supporting label or child elements, hoverStyle, pressedStyle, and onClick.", true, ["label", "text", "onClick", "style", "hoverStyle", "pressedStyle"]);
         RegisterBuiltIn("TextInput", "Editable text input with focus ring, caret, placeholder, two-way 'bind', and 'onSubmit'.", false, ["bind", "placeholder", "onSubmit", "maxLength", "style", "hoverStyle", "focusStyle"]);
         RegisterBuiltIn("TextArea", "Multi-line scrollable text editor with wrapping, line-aware caret/selection, and undo/redo.", false, ["bind", "placeholder", "rows", "maxLength", "wrap", "onSubmit", "style", "hoverStyle", "focusStyle"]);
@@ -38,6 +39,10 @@ public sealed class ComponentRegistry
         RegisterBuiltIn("Divider", "Horizontal or vertical hairline separator with optional centered label.", false, ["orientation", "direction", "label", "style"]);
         RegisterBuiltIn("Image", "Renders PNG/JPEG/WebP image from 'src' with fit ('contain', 'cover', 'fill').", false, ["src", "fit", "style"]);
         RegisterBuiltIn("Svg", "Renders crisp DPI-independent vector SVG path data ('path', 'viewBox', 'strokeWidth', 'fill', 'style.color').", false, ["path", "viewBox", "strokeWidth", "fill", "style"]);
+        RegisterBuiltIn("LineChart", "Smooth GPU area/line chart bound to 'text' or 'data' series ('Mon:12,Tue:18,Wed:25').", false, ["text", "data", "label", "style"]);
+        RegisterBuiltIn("BarChart", "Vertical rounded bar chart bound to 'text' or 'data' series ('Q1:42,Q2:68,Q3:55').", false, ["text", "data", "label", "style"]);
+        RegisterBuiltIn("PieChart", "Donut/pie chart with automatic color palette and legend bound to 'text' or 'data'.", false, ["text", "data", "label", "style"]);
+        RegisterBuiltIn("Gauge", "Radial arc gauge displaying numeric 'value'/'max' with optional 'label'.", false, ["value", "bind", "max", "label", "style"]);
         RegisterBuiltIn("Modal", "Full-viewport dim backdrop overlay that centers its child dialog on top of all content.", true, ["if", "onClose", "style"]);
         RegisterBuiltIn("ScrollView", "Vertically scrollable container with clipping and scrollbar.", true, ["style"]);
         RegisterBuiltIn("VirtualList", "High-performance virtualized list that renders only visible rows for 10,000+ items.", true, ["itemHeight", "overscan", "style"]);

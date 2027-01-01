@@ -54,6 +54,39 @@ public static class UI
     public static ElementBuilder Text(string text) =>
         new ElementBuilder("Text").Text(text);
 
+    public static ElementBuilder Markdown(string markdown) =>
+        new ElementBuilder("Markdown").Text(markdown);
+
+    // ── Charts & Data Visualization ──────────────────────────────────
+
+    public static ElementBuilder LineChart(IEnumerable<ChartPoint> points, string? title = null)
+    {
+        var b = new ElementBuilder("LineChart").Text(ChartData.Serialize(points));
+        if (title is not null) b.Label(title);
+        return b;
+    }
+
+    public static ElementBuilder BarChart(IEnumerable<ChartPoint> points, string? title = null)
+    {
+        var b = new ElementBuilder("BarChart").Text(ChartData.Serialize(points));
+        if (title is not null) b.Label(title);
+        return b;
+    }
+
+    public static ElementBuilder PieChart(IEnumerable<ChartPoint> points, string? title = null)
+    {
+        var b = new ElementBuilder("PieChart").Text(ChartData.Serialize(points));
+        if (title is not null) b.Label(title);
+        return b;
+    }
+
+    public static ElementBuilder Gauge(float value, float max = 100f, string? label = null)
+    {
+        var b = new ElementBuilder("Gauge").Value(value).Max(max);
+        if (label is not null) b.Label(label);
+        return b;
+    }
+
     public static ElementBuilder Button(string label) =>
         new ElementBuilder("Button").Label(label);
 

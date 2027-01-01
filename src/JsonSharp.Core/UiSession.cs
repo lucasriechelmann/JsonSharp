@@ -3,6 +3,7 @@ using JsonSharp.Core.Components;
 using JsonSharp.Core.Dialogs;
 using JsonSharp.Core.HotReload;
 using JsonSharp.Core.Layout;
+using JsonSharp.Core.Localization;
 using JsonSharp.Core.Markup;
 using JsonSharp.Core.Navigation;
 using JsonSharp.Core.Platform;
@@ -48,6 +49,7 @@ public sealed class UiSession : IDisposable
     public string? BaseDirectory { get; }
     public ComponentRegistry Components => _registry;
     public ToastHub Toasts => _toasts;
+    public LocaleCatalog Locale { get; } = new();
     public UiRouter Router { get; } = new();
     public UiDialogService Dialogs { get; } = new();
     public INativeDialogService? NativeDialogs { get; set; }
@@ -304,6 +306,9 @@ public sealed class UiSession : IDisposable
             ClearFocusFlags(node.Children[i]);
     }
 
+    public void SetLocale(string locale) => Locale.ActiveLocale = locale;
+    public string T(string key, string? fallback = null) => Locale.Translate(key, fallback);
+
     private void ApplySessionOverlays(UiNode root)
     {
         ExpandRouterOutlets(root);
@@ -315,6 +320,26 @@ public sealed class UiSession : IDisposable
             for (int i = 0; i < overlays.Count; i++)
                 root.Children.Add(overlays[i]);
         }
+
+        if (Locale.HasLocales)
+            ApplyLocaleToTree(root);
+    }
+
+    private void ApplyLocaleToTree(UiNode node)
+    {
+        if (!node.IsTextEditable && node.Text is not null && node.Text.Contains("@t.", StringComparison.Ordinal))
+            node.Text = Locale.ResolveText(node.Text);
+        if (node.Label is not null && node.Label.Contains("@t.", StringComparison.Ordinal))
+            node.Label = Locale.ResolveText(node.Label);
+        if (node.Placeholder is not null && node.Placeholder.Contains("@t.", StringComparison.Ordinal))
+            node.Placeholder = Locale.ResolveText(node.Placeholder);
+        if (node.Tooltip is not null && node.Tooltip.Contains("@t.", StringComparison.Ordinal))
+            node.Tooltip = Locale.ResolveText(node.Tooltip);
+        if (node.AriaLabel is not null && node.AriaLabel.Contains("@t.", StringComparison.Ordinal))
+            node.AriaLabel = Locale.ResolveText(node.AriaLabel);
+
+        for (int i = 0; i < node.Children.Count; i++)
+            ApplyLocaleToTree(node.Children[i]);
     }
 
     private void ExpandRouterOutlets(UiNode node)
@@ -415,6 +440,7 @@ public sealed class UiSession : IDisposable
         _layoutEngine = new LayoutEngine(textMeasurer);
         _toasts = state is IToastAwareState toastAware ? toastAware.Toasts : new ToastHub();
         _toasts.Changed += () => MarkPaintDirty();
+        Locale.Changed += () => MarkTreeDirty();
         Router.Navigated += _ => MarkTreeDirty();
         Dialogs.Changed += () => MarkTreeDirty();
 
@@ -811,6 +837,10 @@ public sealed class UiSession : IDisposable
         if (State is IThemeAwareState themed)
         {
             Theme.ActivePalette = themed.ActiveTheme;
+        }
+        if (State is ILocaleAwareState localized && !string.IsNullOrWhiteSpace(localized.ActiveLocale))
+        {
+            Locale.ActiveLocale = localized.ActiveLocale;
         }
     }
 

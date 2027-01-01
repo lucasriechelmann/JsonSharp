@@ -27,6 +27,7 @@
             "Wrap",
             "Box",
             "Text",
+            "Markdown",
             "Button",
             "TextInput",
             "TextArea",
@@ -43,6 +44,10 @@
             "Divider",
             "Image",
             "Svg",
+            "LineChart",
+            "BarChart",
+            "PieChart",
+            "Gauge",
             "Modal",
             "ScrollView",
             "VirtualList",
@@ -51,10 +56,7 @@
             "Slot",
             "RouterOutlet",
             "FilterTab",
-            "StatCard",
-            "DataPage",
-            "SettingsPage",
-            "TasksPage"
+            "StatCard"
           ]
         },
         {
@@ -475,6 +477,7 @@
                 "Wrap",
                 "Box",
                 "Text",
+                "Markdown",
                 "Button",
                 "TextInput",
                 "TextArea",
@@ -491,6 +494,10 @@
                 "Divider",
                 "Image",
                 "Svg",
+                "LineChart",
+                "BarChart",
+                "PieChart",
+                "Gauge",
                 "Modal",
                 "ScrollView",
                 "VirtualList",
@@ -499,10 +506,7 @@
                 "Slot",
                 "RouterOutlet",
                 "FilterTab",
-                "StatCard",
-                "DataPage",
-                "SettingsPage",
-                "TasksPage"
+                "StatCard"
               ]
             },
             {

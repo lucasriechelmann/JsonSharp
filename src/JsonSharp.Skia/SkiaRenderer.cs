@@ -345,6 +345,36 @@ public sealed class SkiaRenderer : IDisposable
             return;
         }
 
+        if (type == "markdown")
+        {
+            DrawMarkdown(canvas, node, rect, style, opacity);
+            return;
+        }
+
+        if (type == "linechart")
+        {
+            SkiaChartRenderer.DrawLineChart(canvas, node, rect, style, opacity, _textMeasurer);
+            return;
+        }
+
+        if (type == "barchart")
+        {
+            SkiaChartRenderer.DrawBarChart(canvas, node, rect, style, opacity, _textMeasurer);
+            return;
+        }
+
+        if (type == "piechart")
+        {
+            SkiaChartRenderer.DrawPieChart(canvas, node, rect, style, opacity, _textMeasurer);
+            return;
+        }
+
+        if (type == "gauge")
+        {
+            SkiaChartRenderer.DrawGauge(canvas, node, rect, style, opacity, _textMeasurer);
+            return;
+        }
+
         if (type is "textinput" or "passwordinput" or "numberinput")
         {
             DrawTextInput(canvas, node, rect, style, opacity, caretVisible);
@@ -1333,6 +1363,209 @@ public sealed class SkiaRenderer : IDisposable
             IsAntialias = true
         };
         canvas.DrawRoundRect(ring, radius + 2f, radius + 2f, ringPaint);
+    }
+
+    private void DrawMarkdown(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        var blocks = MarkdownParser.Parse(node.Text);
+        if (blocks.Count == 0)
+            return;
+
+        var pad = style.Padding ?? Thickness.Zero;
+        var innerLeft = rect.Left + pad.Left;
+        var innerRight = MathF.Max(innerLeft + 10f, rect.Right - pad.Right);
+        var innerW = innerRight - innerLeft;
+        var baseSize = style.FontSize ?? 14f;
+        var baseColor = style.Color ?? new UiColor(205, 214, 244);
+        var isLight = (baseColor.R + baseColor.G + baseColor.B) < 360;
+        var accentColor = isLight ? new UiColor(30, 102, 245) : new UiColor(137, 180, 250);
+        var headingColor = isLight ? new UiColor(136, 57, 239) : new UiColor(203, 166, 247);
+        var codeBg = isLight ? new UiColor(230, 233, 239) : new UiColor(17, 17, 27);
+        var codeBorder = isLight ? new UiColor(204, 208, 218) : new UiColor(49, 50, 68);
+        var codeText = isLight ? new UiColor(210, 15, 57) : new UiColor(166, 227, 161);
+        var mutedColor = isLight ? new UiColor(108, 111, 133) : new UiColor(166, 173, 200);
+
+        float curY = rect.Top + pad.Top;
+
+        for (int bi = 0; bi < blocks.Count; bi++)
+        {
+            var b = blocks[bi];
+            if (bi > 0) curY += 8f;
+
+            switch (b.Kind)
+            {
+                case MarkdownBlockKind.HorizontalRule:
+                {
+                    using var hrPaint = new SKPaint { Color = ToSkColor(codeBorder, opacity), StrokeWidth = 1f };
+                    canvas.DrawLine(innerLeft, curY + 5f, innerRight, curY + 5f, hrPaint);
+                    curY += 10f;
+                    break;
+                }
+
+                case MarkdownBlockKind.Heading:
+                {
+                    var fs = b.Level switch { 1 => baseSize * 1.55f, 2 => baseSize * 1.3f, _ => baseSize * 1.12f };
+                    var h = DrawMarkdownSpans(canvas, b.Spans, innerLeft, curY, innerW, fs, FontWeight.Bold, headingColor, accentColor, codeBg, codeText, style.FontFamily, opacity);
+                    curY += h;
+                    if (b.Level <= 2)
+                    {
+                        using var linePaint = new SKPaint { Color = ToSkColor(codeBorder, opacity * 0.7f), StrokeWidth = 1f };
+                        canvas.DrawLine(innerLeft, curY + 3f, innerRight, curY + 3f, linePaint);
+                        curY += 6f;
+                    }
+                    else curY += 2f;
+                    break;
+                }
+
+                case MarkdownBlockKind.CodeBlock:
+                {
+                    var code = b.Spans.Count > 0 ? b.Spans[0].Text : string.Empty;
+                    var lines = code.Split('\n');
+                    var fs = baseSize * 0.88f;
+                    using var codeFont = _textMeasurer.CreateFont(fs, FontWeight.Normal, "monospace");
+                    var lineH = SkiaTextMeasurer.GetLineHeight(codeFont, fs);
+                    var blockH = Math.Max(1, lines.Length) * lineH + 20f;
+                    var boxRect = new SKRect(innerLeft, curY, innerRight, curY + blockH);
+
+                    using var bgP = new SKPaint { Color = ToSkColor(codeBg, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+                    using var brP = new SKPaint { Color = ToSkColor(codeBorder, opacity), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+                    canvas.DrawRoundRect(boxRect, 8f, 8f, bgP);
+                    canvas.DrawRoundRect(boxRect, 8f, 8f, brP);
+
+                    if (!string.IsNullOrWhiteSpace(b.Meta))
+                    {
+                        using var langFont = _textMeasurer.CreateFont(10f, FontWeight.SemiBold, null);
+                        using var langPaint = new SKPaint { Color = ToSkColor(mutedColor, opacity * 0.85f), IsAntialias = true };
+                        var lw = langFont.MeasureText(b.Meta);
+                        canvas.DrawText(b.Meta, boxRect.Right - lw - 10f, boxRect.Top + 14f, SKTextAlign.Left, langFont, langPaint);
+                    }
+
+                    using var txtPaint = new SKPaint { Color = ToSkColor(codeText, opacity), IsAntialias = true };
+                    var baseline = -codeFont.Metrics.Ascent;
+                    int save = canvas.Save();
+                    canvas.ClipRect(new SKRect(boxRect.Left + 10f, boxRect.Top + 4f, boxRect.Right - 10f, boxRect.Bottom - 4f));
+                    for (int li = 0; li < lines.Length; li++)
+                    {
+                        canvas.DrawText(lines[li], boxRect.Left + 12f, boxRect.Top + 10f + li * lineH + baseline, SKTextAlign.Left, codeFont, txtPaint);
+                    }
+                    canvas.RestoreToCount(save);
+                    curY += blockH;
+                    break;
+                }
+
+                case MarkdownBlockKind.BlockQuote:
+                {
+                    var qH = DrawMarkdownSpans(canvas, b.Spans, innerLeft + 16f, curY + 4f, MathF.Max(40f, innerW - 20f), baseSize, FontWeight.Normal, mutedColor, accentColor, codeBg, codeText, style.FontFamily, opacity);
+                    using var barPaint = new SKPaint { Color = ToSkColor(accentColor, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+                    canvas.DrawRoundRect(new SKRect(innerLeft + 2f, curY + 2f, innerLeft + 5.5f, curY + qH + 6f), 2f, 2f, barPaint);
+                    curY += qH + 8f;
+                    break;
+                }
+
+                case MarkdownBlockKind.BulletItem:
+                case MarkdownBlockKind.NumberedItem:
+                {
+                    if (b.Kind == MarkdownBlockKind.BulletItem)
+                    {
+                        using var dotPaint = new SKPaint { Color = ToSkColor(accentColor, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+                        canvas.DrawCircle(innerLeft + 8f, curY + baseSize * 0.62f, 2.8f, dotPaint);
+                    }
+                    else
+                    {
+                        using var numFont = _textMeasurer.CreateFont(baseSize * 0.92f, FontWeight.SemiBold, style.FontFamily);
+                        using var numPaint = new SKPaint { Color = ToSkColor(accentColor, opacity), IsAntialias = true };
+                        canvas.DrawText((b.Meta ?? "1") + ".", innerLeft + 2f, curY - numFont.Metrics.Ascent, SKTextAlign.Left, numFont, numPaint);
+                    }
+                    var itemH = DrawMarkdownSpans(canvas, b.Spans, innerLeft + 20f, curY, MathF.Max(40f, innerW - 20f), baseSize, FontWeight.Normal, baseColor, accentColor, codeBg, codeText, style.FontFamily, opacity);
+                    curY += itemH + 2f;
+                    break;
+                }
+
+                default:
+                {
+                    var pH = DrawMarkdownSpans(canvas, b.Spans, innerLeft, curY, innerW, baseSize, FontWeight.Normal, baseColor, accentColor, codeBg, codeText, style.FontFamily, opacity);
+                    curY += pH;
+                    break;
+                }
+            }
+        }
+    }
+
+    private float DrawMarkdownSpans(
+        SKCanvas canvas,
+        IReadOnlyList<MarkdownSpan> spans,
+        float x,
+        float y,
+        float maxWidth,
+        float fontSize,
+        FontWeight defaultWeight,
+        UiColor baseColor,
+        UiColor accentColor,
+        UiColor codeBg,
+        UiColor codeText,
+        string? fontFamily,
+        float opacity)
+    {
+        if (spans.Count == 0)
+            return 0f;
+
+        using var baseFont = _textMeasurer.CreateFont(fontSize, defaultWeight, fontFamily);
+        var lineH = SkiaTextMeasurer.GetLineHeight(baseFont, fontSize);
+        var baseline = -baseFont.Metrics.Ascent + (lineH - (baseFont.Metrics.Descent - baseFont.Metrics.Ascent)) / 2f;
+
+        float cursorX = x;
+        float cursorY = y;
+
+        foreach (var span in spans)
+        {
+            var weight = span.Bold ? FontWeight.Bold : defaultWeight;
+            var fam = span.Code ? "monospace" : fontFamily;
+            var fs = span.Code ? fontSize * 0.9f : fontSize;
+            using var font = _textMeasurer.CreateFont(fs, weight, fam, span.Text);
+            if (span.Italic) font.SkewX = -0.22f;
+
+            var color = span.Code ? codeText : (span.LinkUrl is not null ? accentColor : baseColor);
+            using var paint = new SKPaint { Color = ToSkColor(color, opacity), IsAntialias = true };
+
+            if (span.Code)
+            {
+                var w = font.MeasureText(span.Text) + 10f;
+                if (cursorX > x && cursorX + w > x + maxWidth)
+                {
+                    cursorX = x;
+                    cursorY += lineH;
+                }
+                var pill = new SKRect(cursorX, cursorY + 1f, cursorX + w, cursorY + lineH - 2f);
+                using var pillBg = new SKPaint { Color = ToSkColor(codeBg, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+                canvas.DrawRoundRect(pill, 4f, 4f, pillBg);
+                canvas.DrawText(span.Text, cursorX + 5f, cursorY + baseline, SKTextAlign.Left, font, paint);
+                cursorX += w + 2f;
+                continue;
+            }
+
+            // Word-wrap regular/bold/italic/link spans cleanly
+            var words = span.Text.Split(' ');
+            for (int wi = 0; wi < words.Length; wi++)
+            {
+                var token = wi < words.Length - 1 ? words[wi] + " " : words[wi];
+                if (token.Length == 0) continue;
+                var tw = font.MeasureText(token);
+                if (cursorX > x && cursorX + tw > x + maxWidth)
+                {
+                    cursorX = x;
+                    cursorY += lineH;
+                }
+                canvas.DrawText(token, cursorX, cursorY + baseline, SKTextAlign.Left, font, paint);
+                if (span.LinkUrl is not null)
+                {
+                    using var ul = new SKPaint { Color = ToSkColor(accentColor, opacity * 0.7f), StrokeWidth = 1f };
+                    canvas.DrawLine(cursorX, cursorY + baseline + 2f, cursorX + tw, cursorY + baseline + 2f, ul);
+                }
+                cursorX += tw;
+            }
+        }
+
+        return (cursorY - y) + lineH;
     }
 
     private void DrawTextBlock(

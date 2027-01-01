@@ -2,7 +2,7 @@
   "name": "vscode-jsonsharp",
   "displayName": "JsonSharp Live Visualizer & IntelliSense",
   "description": "Pixel-accurate live SkiaSharp preview, layout inspector, C# $model & @theme IntelliSense, inline color swatches, and widget snippets for JsonSharp (.jui.json) UI markup.",
-  "version": "1.1.1",
+  "version": "2.1.0",
   "publisher": "lucas-riechelmann",
   "license": "MIT",
   "icon": "media/icon.png",

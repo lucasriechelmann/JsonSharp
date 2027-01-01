@@ -84,6 +84,10 @@ public sealed class LayoutEngine
                 contentSize = MeasureTextContent(node.Text ?? string.Empty, style, maxInnerW);
                 break;
 
+            case "markdown":
+                contentSize = MeasureMarkdownContent(node.Text ?? string.Empty, style, maxInnerW);
+                break;
+
             case "textinput":
             case "passwordinput":
             case "numberinput":
@@ -219,6 +223,19 @@ public sealed class LayoutEngine
 
             case "svg":
                 contentSize = new Size(explicitW ?? 20f, explicitH ?? 20f);
+                break;
+
+            case "linechart":
+            case "barchart":
+                contentSize = new Size(explicitW ?? 280f, explicitH ?? 160f);
+                break;
+
+            case "piechart":
+                contentSize = new Size(explicitW ?? 240f, explicitH ?? 160f);
+                break;
+
+            case "gauge":
+                contentSize = new Size(explicitW ?? 140f, explicitH ?? 115f);
                 break;
 
             case "modal":
@@ -377,6 +394,74 @@ public sealed class LayoutEngine
                 ArrangeBox(node, innerRect, style);
                 break;
         }
+    }
+
+    private Size MeasureMarkdownContent(string markdown, UiStyle style, float maxWidth)
+    {
+        var blocks = Markup.MarkdownParser.Parse(markdown);
+        if (blocks.Count == 0)
+            return Size.Zero;
+
+        var baseSize = style.FontSize ?? 14f;
+        var availW = float.IsFinite(maxWidth) ? MathF.Max(60f, maxWidth) : 480f;
+        float totalH = 0f;
+        float maxW = 0f;
+
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            var b = blocks[i];
+            if (i > 0) totalH += 8f;
+
+            switch (b.Kind)
+            {
+                case Markup.MarkdownBlockKind.HorizontalRule:
+                    totalH += 10f;
+                    maxW = MathF.Max(maxW, availW);
+                    break;
+
+                case Markup.MarkdownBlockKind.Heading:
+                {
+                    var fs = b.Level switch { 1 => baseSize * 1.55f, 2 => baseSize * 1.3f, _ => baseSize * 1.12f };
+                    var plain = string.Concat(b.Spans.Select(s => s.Text));
+                    var sz = _textMeasurer.MeasureText(plain, fs, FontWeight.Bold, style.FontFamily, availW);
+                    totalH += sz.Height + (b.Level <= 2 ? 6f : 2f);
+                    maxW = MathF.Max(maxW, sz.Width);
+                    break;
+                }
+
+                case Markup.MarkdownBlockKind.CodeBlock:
+                {
+                    var code = b.Spans.Count > 0 ? b.Spans[0].Text : string.Empty;
+                    var lineCount = Math.Max(1, code.Split('\n').Length);
+                    var codeLineH = (baseSize * 0.88f) * 1.45f;
+                    totalH += lineCount * codeLineH + 20f;
+                    maxW = MathF.Max(maxW, availW);
+                    break;
+                }
+
+                case Markup.MarkdownBlockKind.BlockQuote:
+                case Markup.MarkdownBlockKind.BulletItem:
+                case Markup.MarkdownBlockKind.NumberedItem:
+                {
+                    var plain = string.Concat(b.Spans.Select(s => s.Text));
+                    var sz = _textMeasurer.MeasureText(plain, baseSize, FontWeight.Normal, style.FontFamily, MathF.Max(40f, availW - 22f));
+                    totalH += sz.Height + (b.Kind == Markup.MarkdownBlockKind.BlockQuote ? 8f : 2f);
+                    maxW = MathF.Max(maxW, sz.Width + 22f);
+                    break;
+                }
+
+                default:
+                {
+                    var plain = string.Concat(b.Spans.Select(s => s.Text));
+                    var sz = _textMeasurer.MeasureText(plain, baseSize, FontWeight.Normal, style.FontFamily, availW);
+                    totalH += sz.Height;
+                    maxW = MathF.Max(maxW, sz.Width);
+                    break;
+                }
+            }
+        }
+
+        return new Size(MathF.Min(availW, maxW), totalH);
     }
 
     private Size MeasureTextContent(string text, UiStyle style, float maxWidth)

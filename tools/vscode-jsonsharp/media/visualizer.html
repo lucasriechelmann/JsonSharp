@@ -111,6 +111,13 @@
     font-size: 10px; padding: 2px 6px; border-radius: 4px;
   }
   .box-highlight.selected .box-label { background: var(--purple); }
+  .resize-handle {
+    position: absolute; width: 9px; height: 9px; background: var(--purple);
+    border: 1.5px solid #11111b; border-radius: 2px; pointer-events: auto;
+  }
+  .resize-handle.e { right: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+  .resize-handle.s { bottom: -5px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+  .resize-handle.se { right: -5px; bottom: -5px; cursor: nwse-resize; }
 
   .sidebar {
     width: 280px; background: var(--panel); border-left: 1px solid var(--border);
@@ -207,6 +214,7 @@
     <button class="palette-btn" data-widget="Wrap">+ Wrap</button>
     <button class="palette-btn" data-widget="Box">+ Box</button>
     <button class="palette-btn" data-widget="Text">+ Text</button>
+    <button class="palette-btn" data-widget="Markdown">+ Markdown</button>
     <button class="palette-btn" data-widget="Button">+ Button</button>
     <button class="palette-btn" data-widget="TextInput">+ TextInput</button>
     <button class="palette-btn" data-widget="TextArea">+ TextArea</button>
@@ -225,6 +233,10 @@
     <button class="palette-btn" data-widget="Svg">+ Svg</button>
     <button class="palette-btn" data-widget="VirtualList">+ VirtualList</button>
     <button class="palette-btn" data-widget="Table">+ Table</button>
+    <button class="palette-btn" data-widget="LineChart">+ LineChart</button>
+    <button class="palette-btn" data-widget="BarChart">+ BarChart</button>
+    <button class="palette-btn" data-widget="PieChart">+ PieChart</button>
+    <button class="palette-btn" data-widget="Gauge">+ Gauge</button>
     <span id="customPaletteSlot" style="display:contents;"></span>
   </div>
 
@@ -236,7 +248,12 @@
         <img id="previewImg" alt="JsonSharp Preview" />
         <div class="overlay-layer" id="overlayLayer">
           <div class="box-highlight" id="hoverBox"><span class="box-label" id="hoverLabel"></span></div>
-          <div class="box-highlight selected" id="selectedBox"><span class="box-label" id="selectedLabel"></span></div>
+          <div class="box-highlight selected" id="selectedBox">
+            <span class="box-label" id="selectedLabel"></span>
+            <div class="resize-handle e" data-dir="e" title="Drag to resize width"></div>
+            <div class="resize-handle s" data-dir="s" title="Drag to resize height"></div>
+            <div class="resize-handle se" data-dir="se" title="Drag to resize width & height"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -611,8 +628,8 @@
 
     if (canEdit) {
       addTextEditor('Id', 'root', 'id', raw.root.id ?? '');
-      if (node.type === 'Text') addTextEditor('Text', 'root', 'text', raw.root.text ?? node.text);
-      if (node.type === 'Button' || node.type === 'Toggle') addTextEditor('Label', 'root', 'label', raw.root.label ?? node.label);
+      if (node.type === 'Text' || node.type === 'Markdown' || node.type === 'LineChart' || node.type === 'BarChart' || node.type === 'PieChart') addTextEditor('Text', 'root', 'text', raw.root.text ?? node.text);
+      if (node.type === 'Button' || node.type === 'Toggle' || node.type === 'Checkbox' || node.type === 'Gauge' || node.type === 'LineChart' || node.type === 'BarChart' || node.type === 'PieChart') addTextEditor('Label', 'root', 'label', raw.root.label ?? node.label);
       if (node.type === 'TextInput') addTextEditor('Placeholder', 'root', 'placeholder', raw.root.placeholder ?? node.placeholder);
       if (node.type === 'Image') addTextEditor('Src', 'root', 'src', raw.root.src ?? node.src);
       addMultiClassEditor(raw.root.class ?? '');
@@ -698,6 +715,7 @@
     Wrap: { type: 'Wrap', style: { gap: 8 }, children: [] },
     Box: { type: 'Box', style: { padding: 12, background: '@surfaceAlt', borderRadius: 8 }, children: [] },
     Text: { type: 'Text', text: 'New Text', style: { fontSize: 15, color: '@text' } },
+    Markdown: { type: 'Markdown', text: '## Heading\nStyled **bold**, *italic*, and `code` text.', style: { width: '100%', padding: 12, background: '@surface', borderRadius: 10, color: '@text' } },
     Button: { type: 'Button', class: 'btn-primary', label: 'New Button', onClick: 'HandleClick' },
     TextInput: { type: 'TextInput', class: 'input', bind: 'newText', placeholder: 'Enter text...' },
     TextArea: { type: 'TextArea', placeholder: 'Enter notes...', rows: 4, style: { width: 280, background: '@surface', color: '@text' } },
@@ -727,7 +745,11 @@
         { key: 'status', header: 'Status', width: 110, sortable: true }
       ],
       style: { flex: 1, background: '@surface', borderColor: '@border', borderWidth: 1, borderRadius: 10 }
-    }
+    },
+    LineChart: { type: 'LineChart', label: 'Weekly Velocity', text: 'Mon:12,Tue:24,Wed:18,Thu:31,Fri:28', style: { width: 320, height: 170, background: '@surface', borderColor: '@border', borderWidth: 1, borderRadius: 10 } },
+    BarChart: { type: 'BarChart', label: 'Quarterly Output', text: 'Q1:42,Q2:68,Q3:55,Q4:81', style: { width: 320, height: 170, background: '@surface', borderColor: '@border', borderWidth: 1, borderRadius: 10 } },
+    PieChart: { type: 'PieChart', label: 'Distribution', text: 'Core:45,Skia:30,Web:25', style: { width: 280, height: 165, background: '@surface', borderColor: '@border', borderWidth: 1, borderRadius: 10 } },
+    Gauge: { type: 'Gauge', label: 'CPU Load', value: 72, max: 100, style: { width: 150, height: 120, background: '@surface', borderColor: '@border', borderWidth: 1, borderRadius: 10, color: '@accent' } }
   };
 
   function insertWidgetByName(name) {
@@ -775,6 +797,53 @@
     const hit = hitTestNode(currentTree, lx, ly);
     if (hit && hit.sourceLine) {
       vscode.postMessage({ type: 'jumpToLine', line: hit.sourceLine });
+    }
+  });
+
+  // Canvas drag-to-resize handles on #selectedBox -> live JSONC style.width / style.height editing
+  let activeResize = null;
+  selectedBox.querySelectorAll('.resize-handle').forEach((handle) => {
+    handle.addEventListener('mousedown', (e) => {
+      if (!selectedNode || !selectedNode.sourceLine) return;
+      e.preventDefault();
+      e.stopPropagation();
+      activeResize = {
+        dir: handle.getAttribute('data-dir'),
+        node: selectedNode,
+        startX: e.clientX,
+        startY: e.clientY,
+        origW: Math.round(selectedNode.bounds.width),
+        origH: Math.round(selectedNode.bounds.height),
+        curW: Math.round(selectedNode.bounds.width),
+        curH: Math.round(selectedNode.bounds.height)
+      };
+    });
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!activeResize) return;
+    const dx = Math.round((e.clientX - activeResize.startX) / currentZoom);
+    const dy = Math.round((e.clientY - activeResize.startY) / currentZoom);
+    if (activeResize.dir === 'e' || activeResize.dir === 'se') {
+      activeResize.curW = Math.max(20, activeResize.origW + dx);
+      selectedBox.style.width = `${activeResize.curW}px`;
+    }
+    if (activeResize.dir === 's' || activeResize.dir === 'se') {
+      activeResize.curH = Math.max(16, activeResize.origH + dy);
+      selectedBox.style.height = `${activeResize.curH}px`;
+    }
+    selectedLabel.textContent = `${activeResize.node.type} ${activeResize.curW}×${activeResize.curH}`;
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!activeResize) return;
+    const r = activeResize;
+    activeResize = null;
+    if ((r.dir === 'e' || r.dir === 'se') && r.curW !== r.origW) {
+      vscode.postMessage({ type: 'editProperty', sourceLine: r.node.sourceLine, propGroup: 'style', key: 'width', value: r.curW, valueType: 'number' });
+    }
+    if ((r.dir === 's' || r.dir === 'se') && r.curH !== r.origH) {
+      vscode.postMessage({ type: 'editProperty', sourceLine: r.node.sourceLine, propGroup: 'style', key: 'height', value: r.curH, valueType: 'number' });
     }
   });
 
