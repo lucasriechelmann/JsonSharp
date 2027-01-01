@@ -141,6 +141,28 @@ public sealed class LayoutEngine
                     float.IsFinite(maxInnerH) ? MathF.Min(scrollContent.Height, maxInnerH) : scrollContent.Height);
                 break;
 
+            case "virtuallist":
+                var vlGap = style.Gap ?? 0f;
+                var vlRowH = MathF.Max(8f, node.ItemHeight);
+                var vlCount = node.VirtualTotalCount > 0 ? node.VirtualTotalCount : node.Children.Count;
+                node.ScrollContentHeight = vlCount == 0 ? 0f : vlCount * vlRowH + Math.Max(0, vlCount - 1) * vlGap;
+                foreach (var child in node.Children)
+                    Measure(child, new Size(maxInnerW, vlRowH));
+                contentSize = new Size(
+                    float.IsFinite(maxInnerW) ? maxInnerW : 320f,
+                    float.IsFinite(maxInnerH) ? MathF.Min(node.ScrollContentHeight, maxInnerH) : MathF.Min(node.ScrollContentHeight, 480f));
+                break;
+
+            case "table":
+                var tblRowH = MathF.Max(16f, node.ItemHeight);
+                var tblHeaderH = MathF.Max(20f, node.HeaderHeight);
+                node.ScrollContentHeight = node.TableItems.Count * tblRowH;
+                var tblTotalH = tblHeaderH + node.ScrollContentHeight;
+                contentSize = new Size(
+                    float.IsFinite(maxInnerW) ? maxInnerW : 480f,
+                    float.IsFinite(maxInnerH) ? MathF.Min(tblTotalH, maxInnerH) : MathF.Min(tblTotalH, 480f));
+                break;
+
             case "button":
                 if (node.Children.Count > 0)
                 {
@@ -200,6 +222,12 @@ public sealed class LayoutEngine
 
         node.Bounds = new Rect(x, y, w, h);
 
+        if (node.IsTable)
+        {
+            node.ScrollOffsetY = Math.Clamp(node.ScrollOffsetY, 0f, node.MaxScrollY);
+            return;
+        }
+
         if (node.Children.Count == 0 || node.IsModal)
             return;
 
@@ -222,6 +250,17 @@ public sealed class LayoutEngine
                     innerRect.Width,
                     MathF.Max(innerRect.Height, node.ScrollContentHeight));
                 ArrangeStack(node, isRow: false, scrollRect, style with { Align = style.Align ?? AlignItems.Stretch });
+                node.ScrollOffsetY = Math.Clamp(node.ScrollOffsetY, 0f, node.MaxScrollY);
+                break;
+            case "virtuallist":
+                var vlGap = style.Gap ?? 0f;
+                var vlRowH = MathF.Max(8f, node.ItemHeight);
+                var cursorY = innerRect.Y + node.VirtualTopOffset;
+                foreach (var child in node.Children)
+                {
+                    Arrange(child, new Rect(innerRect.X, cursorY, innerRect.Width, vlRowH));
+                    cursorY += vlRowH + vlGap;
+                }
                 node.ScrollOffsetY = Math.Clamp(node.ScrollOffsetY, 0f, node.MaxScrollY);
                 break;
             case "row":

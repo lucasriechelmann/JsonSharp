@@ -255,9 +255,15 @@ public sealed class SkiaRenderer : IDisposable
             return;
         }
 
-        if (type == "scrollview")
+        if (type is "scrollview" or "virtuallist")
         {
             RenderScrollView(canvas, node, rect, radius, opacity, caretVisible, deferredModals, deferredDropdowns, deferredErrors);
+            return;
+        }
+
+        if (type == "table")
+        {
+            DrawTable(canvas, node, rect, style, radius, opacity);
             return;
         }
 
@@ -345,6 +351,245 @@ public sealed class SkiaRenderer : IDisposable
                 IsAntialias = true
             };
             canvas.DrawRoundRect(new SKRect(thumbX, thumbY, thumbX + barW, thumbY + thumbH), 3f, 3f, thumbPaint);
+        }
+    }
+
+    private void DrawTable(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float radius, float opacity)
+    {
+        var cols = node.TableColumns;
+        if (cols.Count == 0 || rect.Width <= 2f || rect.Height <= 2f)
+            return;
+
+        int saveCount = canvas.Save();
+        if (radius > 0f)
+        {
+            using var rrect = new SKRoundRect(rect, radius);
+            canvas.ClipRoundRect(rrect, antialias: true);
+        }
+        else
+        {
+            canvas.ClipRect(rect);
+        }
+
+        var pad = style.Padding ?? Thickness.Zero;
+        var innerLeft = rect.Left + pad.Left;
+        var innerTop = rect.Top + pad.Top;
+        var innerW = MathF.Max(1f, rect.Width - pad.Horizontal);
+        var innerH = MathF.Max(1f, rect.Height - pad.Vertical);
+        var headerH = MathF.Max(24f, node.HeaderHeight);
+        var rowH = MathF.Max(20f, node.ItemHeight);
+        var scrollbarReserve = node.MaxScrollY > 0.5f ? 10f : 0f;
+        var colWidths = JsonSharp.Core.Markup.TableValueAccessor.ComputeColumnWidths(cols, MathF.Max(1f, innerW - scrollbarReserve));
+
+        var textColor = style.Color ?? new UiColor(205, 214, 244);
+        var borderColor = style.BorderColor ?? new UiColor(49, 50, 68);
+        var isLightBg = style.Background.HasValue && (style.Background.Value.R + style.Background.Value.G + style.Background.Value.B) > 420;
+        var headerBg = isLightBg ? new UiColor(230, 233, 239) : new UiColor(24, 24, 37);
+        var stripeBg = isLightBg ? new UiColor(244, 246, 250) : new UiColor(255, 255, 255, 7);
+        var hoverBg = isLightBg ? new UiColor(220, 224, 236) : new UiColor(137, 180, 250, 26);
+        var selectedBg = isLightBg ? new UiColor(30, 102, 245, 32) : new UiColor(137, 180, 250, 48);
+        var accentColor = isLightBg ? new UiColor(30, 102, 245) : new UiColor(137, 180, 250);
+        var mutedColor = isLightBg ? new UiColor(108, 111, 133) : new UiColor(166, 173, 200);
+
+        // 1. Virtualized Body (only iterates visible rows!)
+        var bodyTop = innerTop + headerH;
+        var bodyBottom = innerTop + innerH;
+        var bodyH = MathF.Max(0f, bodyBottom - bodyTop);
+
+        if (bodyH > 0f)
+        {
+            int bodySave = canvas.Save();
+            canvas.ClipRect(new SKRect(innerLeft, bodyTop, innerLeft + innerW, bodyBottom));
+
+            var items = node.TableItems;
+            if (items.Count == 0)
+            {
+                var emptyRect = new SKRect(innerLeft + 16f, bodyTop + 16f, innerLeft + innerW - 16f, bodyTop + 46f);
+                DrawTextBlock(canvas, "No matching rows.", emptyRect, style with { Color = mutedColor, FontSize = 13f }, opacity, mutedColor, centerVertically: true);
+            }
+            else
+            {
+                var firstRow = Math.Max(0, (int)MathF.Floor(node.ScrollOffsetY / rowH));
+                var lastRow = Math.Min(items.Count - 1, (int)MathF.Ceiling((node.ScrollOffsetY + bodyH) / rowH));
+
+                var cellFontSize = style.FontSize ?? 13.5f;
+                using var cellFont = _textMeasurer.CreateFont(cellFontSize, FontWeight.Normal, style.FontFamily);
+                using var cellTextPaint = new SKPaint { Color = ToSkColor(textColor, opacity), IsAntialias = true };
+                using var linePaint = new SKPaint { Color = ToSkColor(borderColor, opacity * 0.55f), StrokeWidth = 1f };
+                var metrics = cellFont.Metrics;
+                var cellBaselineOffset = (rowH - (metrics.Ascent + metrics.Descent)) / 2f;
+
+                for (int r = firstRow; r <= lastRow; r++)
+                {
+                    var rowY = bodyTop + r * rowH - node.ScrollOffsetY;
+                    var rowRect = new SKRect(innerLeft, rowY, innerLeft + innerW, rowY + rowH);
+                    var item = items[r];
+
+                    bool isSelected = false;
+                    if (!string.IsNullOrEmpty(node.SelectedRowKey) && !string.IsNullOrEmpty(node.RowKey))
+                    {
+                        var rk = JsonSharp.Core.Markup.TableValueAccessor.GetCellText(item, node.RowKey);
+                        isSelected = string.Equals(rk, node.SelectedRowKey, StringComparison.OrdinalIgnoreCase);
+                    }
+
+                    if (isSelected)
+                    {
+                        using var selPaint = new SKPaint { Color = ToSkColor(selectedBg, opacity), Style = SKPaintStyle.Fill };
+                        canvas.DrawRect(rowRect, selPaint);
+                        using var barPaint = new SKPaint { Color = ToSkColor(accentColor, opacity), Style = SKPaintStyle.Fill };
+                        canvas.DrawRect(new SKRect(innerLeft, rowY, innerLeft + 3f, rowY + rowH), barPaint);
+                    }
+                    else if (r == node.HoveredRowIndex)
+                    {
+                        using var hovPaint = new SKPaint { Color = ToSkColor(hoverBg, opacity), Style = SKPaintStyle.Fill };
+                        canvas.DrawRect(rowRect, hovPaint);
+                    }
+                    else if ((r & 1) == 1)
+                    {
+                        using var stPaint = new SKPaint { Color = ToSkColor(stripeBg, opacity), Style = SKPaintStyle.Fill };
+                        canvas.DrawRect(rowRect, stPaint);
+                    }
+
+                    canvas.DrawLine(innerLeft, rowY + rowH - 0.5f, innerLeft + innerW, rowY + rowH - 0.5f, linePaint);
+
+                    float colX = innerLeft;
+                    for (int c = 0; c < cols.Count; c++)
+                    {
+                        var col = cols[c];
+                        var cw = colWidths[c];
+                        var cellText = JsonSharp.Core.Markup.TableValueAccessor.GetCellText(item, col.Key);
+                        if (!string.IsNullOrEmpty(cellText))
+                        {
+                            const float cellPad = 12f;
+                            var availW = MathF.Max(1f, cw - cellPad * 2f);
+                            int cellSave = canvas.Save();
+                            canvas.ClipRect(new SKRect(colX + cellPad, rowY, colX + cw - cellPad, rowY + rowH));
+                            var tw = cellFont.MeasureText(cellText);
+                            float tx = col.Align switch
+                            {
+                                TextAlign.Center => colX + (cw - tw) / 2f,
+                                TextAlign.Right => colX + cw - cellPad - tw,
+                                _ => colX + cellPad
+                            };
+                            canvas.DrawText(cellText, tx, rowY + cellBaselineOffset, SKTextAlign.Left, cellFont, cellTextPaint);
+                            canvas.RestoreToCount(cellSave);
+                        }
+                        colX += cw;
+                    }
+                }
+            }
+
+            canvas.RestoreToCount(bodySave);
+        }
+
+        // 2. Sticky Header Bar
+        var headerRect = new SKRect(innerLeft, innerTop, innerLeft + innerW, innerTop + headerH);
+        using (var hBgPaint = new SKPaint { Color = ToSkColor(headerBg, opacity), Style = SKPaintStyle.Fill })
+            canvas.DrawRect(headerRect, hBgPaint);
+        using (var hLinePaint = new SKPaint { Color = ToSkColor(borderColor, opacity), StrokeWidth = 1f })
+            canvas.DrawLine(headerRect.Left, headerRect.Bottom - 0.5f, headerRect.Right, headerRect.Bottom - 0.5f, hLinePaint);
+
+        using (var hdrFont = _textMeasurer.CreateFont(12.5f, FontWeight.SemiBold, style.FontFamily))
+        {
+            var hm = hdrFont.Metrics;
+            var hdrBaseline = innerTop + (headerH - (hm.Ascent + hm.Descent)) / 2f;
+            float colX = innerLeft;
+
+            for (int c = 0; c < cols.Count; c++)
+            {
+                var col = cols[c];
+                var cw = colWidths[c];
+                var isSorted = !string.IsNullOrEmpty(node.SortBy) && col.Key.Equals(node.SortBy, StringComparison.OrdinalIgnoreCase);
+
+                if (c == node.HoveredHeaderIndex && col.Sortable)
+                {
+                    using var hhPaint = new SKPaint { Color = ToSkColor(hoverBg, opacity), Style = SKPaintStyle.Fill };
+                    canvas.DrawRect(new SKRect(colX, innerTop, colX + cw, innerTop + headerH - 1f), hhPaint);
+                }
+
+                var label = col.Header;
+                const float cellPad = 12f;
+                const float arrowSpace = 14f;
+                int hSave = canvas.Save();
+                canvas.ClipRect(new SKRect(colX + cellPad, innerTop, colX + cw - cellPad, innerTop + headerH));
+                using var hTxtPaint = new SKPaint { Color = ToSkColor(isSorted ? accentColor : mutedColor, opacity), IsAntialias = true };
+                var tw = hdrFont.MeasureText(label);
+                var totalW = isSorted ? tw + arrowSpace : tw;
+                float tx = col.Align switch
+                {
+                    TextAlign.Center => colX + (cw - totalW) / 2f,
+                    TextAlign.Right => colX + cw - cellPad - totalW,
+                    _ => colX + cellPad
+                };
+                canvas.DrawText(label, tx, hdrBaseline, SKTextAlign.Left, hdrFont, hTxtPaint);
+
+                if (isSorted)
+                {
+                    var desc = string.Equals(node.SortDir, "desc", StringComparison.OrdinalIgnoreCase);
+                    var ax = tx + tw + 8f;
+                    var ay = innerTop + headerH / 2f;
+                    using var arrowPaint = new SKPaint
+                    {
+                        Color = ToSkColor(accentColor, opacity),
+                        Style = SKPaintStyle.Stroke,
+                        StrokeWidth = 1.7f,
+                        StrokeCap = SKStrokeCap.Round,
+                        IsAntialias = true
+                    };
+                    if (desc)
+                    {
+                        canvas.DrawLine(ax - 3.5f, ay - 1.5f, ax, ay + 2f, arrowPaint);
+                        canvas.DrawLine(ax, ay + 2f, ax + 3.5f, ay - 1.5f, arrowPaint);
+                    }
+                    else
+                    {
+                        canvas.DrawLine(ax - 3.5f, ay + 1.5f, ax, ay - 2f, arrowPaint);
+                        canvas.DrawLine(ax, ay - 2f, ax + 3.5f, ay + 1.5f, arrowPaint);
+                    }
+                }
+                canvas.RestoreToCount(hSave);
+
+                colX += cw;
+            }
+        }
+
+        // 3. Body Scrollbar
+        if (node.MaxScrollY > 0.5f && node.ScrollContentHeight > 0f && bodyH > 20f)
+        {
+            const float barW = 6f;
+            const float margin = 3f;
+            var trackH = MathF.Max(20f, bodyH - margin * 2f);
+            var visibleRatio = Math.Clamp(bodyH / node.ScrollContentHeight, 0.08f, 1f);
+            var thumbH = MathF.Max(26f, trackH * visibleRatio);
+            var scrollFrac = node.ScrollOffsetY / node.MaxScrollY;
+            var thumbY = bodyTop + margin + (trackH - thumbH) * scrollFrac;
+            var thumbX = innerLeft + innerW - barW - margin;
+
+            using var trackPaint = new SKPaint { Color = new SKColor(255, 255, 255, (byte)(18 * opacity)), Style = SKPaintStyle.Fill, IsAntialias = true };
+            canvas.DrawRoundRect(new SKRect(thumbX, bodyTop + margin, thumbX + barW, bodyBottom - margin), 3f, 3f, trackPaint);
+
+            using var thumbPaint = new SKPaint { Color = new SKColor(166, 173, 200, (byte)(145 * opacity)), Style = SKPaintStyle.Fill, IsAntialias = true };
+            canvas.DrawRoundRect(new SKRect(thumbX, thumbY, thumbX + barW, thumbY + thumbH), 3f, 3f, thumbPaint);
+        }
+
+        canvas.RestoreToCount(saveCount);
+
+        if (style.BorderColor.HasValue && (style.BorderWidth ?? 0f) > 0f)
+        {
+            var bw = style.BorderWidth!.Value;
+            using var outerBorder = new SKPaint
+            {
+                Color = ToSkColor(style.BorderColor.Value, opacity),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = bw,
+                IsAntialias = true
+            };
+            var inset = bw / 2f;
+            var strokeRect = new SKRect(rect.Left + inset, rect.Top + inset, rect.Right - inset, rect.Bottom - inset);
+            if (radius > 0f)
+                canvas.DrawRoundRect(strokeRect, MathF.Max(0, radius - inset), MathF.Max(0, radius - inset), outerBorder);
+            else
+                canvas.DrawRect(strokeRect, outerBorder);
         }
     }
 

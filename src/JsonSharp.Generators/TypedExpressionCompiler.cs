@@ -114,6 +114,31 @@ internal sealed class TypedExpressionCompiler
         return ($"() => {call}", false, true);
     }
 
+    public (string? Lambda, bool Valid) CompileUnaryCallback(string actionExpr, string paramName, bool castParamToMethodType, int line)
+    {
+        var methodName = actionExpr.Trim();
+        var openParen = methodName.IndexOf('(');
+        if (openParen >= 0)
+            methodName = methodName.Substring(0, openParen).Trim();
+
+        var method = FindMethod(_modelSymbol, methodName, 1);
+        if (method is null)
+        {
+            _spc.ReportDiagnostic(Diagnostic.Create(_unknownMemberDiag, Location.None, $"{methodName}(1 arg)", _modelSymbol.Name, _fileName, line));
+            return (null, false);
+        }
+
+        string argCs = paramName;
+        if (castParamToMethodType)
+        {
+            var pt = method.Parameters[0].Type;
+            var ptName = pt.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            argCs = pt.SpecialType == SpecialType.System_Object ? paramName : $"({ptName}){paramName}!";
+        }
+
+        return ($"{paramName} => model.{method.Name}({argCs})", true);
+    }
+
     private static bool IsTaskType(ITypeSymbol? type, out bool isValueTask)
     {
         isValueTask = false;

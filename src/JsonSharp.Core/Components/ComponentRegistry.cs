@@ -30,6 +30,8 @@ public sealed class ComponentRegistry
         RegisterBuiltIn("Image", "Renders PNG/JPEG/WebP image from 'src' with fit ('contain', 'cover', 'fill').", false, ["src", "fit", "style"]);
         RegisterBuiltIn("Modal", "Full-viewport dim backdrop overlay that centers its child dialog on top of all content.", true, ["if", "onClose", "style"]);
         RegisterBuiltIn("ScrollView", "Vertically scrollable container with clipping and scrollbar.", true, ["style"]);
+        RegisterBuiltIn("VirtualList", "High-performance virtualized list that renders only visible rows for 10,000+ items.", true, ["itemHeight", "overscan", "style"]);
+        RegisterBuiltIn("Table", "Virtualized sortable DataTable with sticky headers, row selection, and column alignment.", false, ["items", "columns", "rowHeight", "headerHeight", "sortBy", "sortDir", "selectedRow", "rowKey", "onSort", "onRowClick", "style"]);
         RegisterBuiltIn("Spacer", "Flexible empty space that expands (flex: 1 by default) inside Row or Column.", false, ["style"]);
         RegisterBuiltIn("Slot", "Placeholder inside reusable components where caller children are projected.", false, []);
     }

@@ -213,6 +213,8 @@
     <button class="palette-btn" data-widget="Toggle">+ Toggle</button>
     <button class="palette-btn" data-widget="Slider">+ Slider</button>
     <button class="palette-btn" data-widget="Image">+ Image</button>
+    <button class="palette-btn" data-widget="VirtualList">+ VirtualList</button>
+    <button class="palette-btn" data-widget="Table">+ Table</button>
     <span id="customPaletteSlot" style="display:contents;"></span>
   </div>
 
@@ -564,7 +566,21 @@
     Select: { type: 'Select', bind: 'filter', options: [{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }], style: { width: 180, background: '@surface', color: '@text', borderColor: '@border' } },
     Toggle: { type: 'Toggle', bind: 'isEnabled', label: 'Toggle', style: { background: '@accent', borderColor: '@surfaceAlt', color: '@text' } },
     Slider: { type: 'Slider', bind: 'sliderValue', min: 0, max: 100, step: 1, style: { width: 150, background: '@accent', borderColor: '@surfaceAlt' } },
-    Image: { type: 'Image', src: 'Assets/jsonsharp-logo.png', fit: 'contain', style: { width: 48, height: 48, borderRadius: 8 } }
+    Image: { type: 'Image', src: 'Assets/jsonsharp-logo.png', fit: 'contain', style: { width: 48, height: 48, borderRadius: 8 } },
+    VirtualList: { type: 'VirtualList', itemHeight: 40, overscan: 3, style: { flex: 1, gap: 6, padding: 8 }, children: [] },
+    Table: {
+      type: 'Table',
+      items: 'rows',
+      rowHeight: 38,
+      headerHeight: 40,
+      rowKey: 'id',
+      columns: [
+        { key: 'id', header: 'ID', width: 70, sortable: true, align: 'right' },
+        { key: 'title', header: 'Title', flex: 1, sortable: true },
+        { key: 'status', header: 'Status', width: 110, sortable: true }
+      ],
+      style: { flex: 1, background: '@surface', borderColor: '@border', borderWidth: 1, borderRadius: 10 }
+    }
   };
 
   function insertWidgetByName(name) {

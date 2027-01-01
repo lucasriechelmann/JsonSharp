@@ -19,5 +19,18 @@
     { "id": 3, "title": "Add Global styles.json, Themes & Typed $model", "tag": "v0.3", "done": true },
     { "id": 4, "title": "Add Image widget, Modal overlay & Multi-Page Sidebar", "tag": "v0.4", "done": false },
     { "id": 5, "title": "Edit properties visually right inside VS Code Visualizer!", "tag": "IDE", "done": false }
+  ],
+  "backlogSearch": "",
+  "sortColumn": "id",
+  "sortDirection": "asc",
+  "selectedBacklogId": 2,
+  "filteredBacklogCount": 5000,
+  "filteredBacklog": [
+    { "id": 1, "title": "Refactor VirtualList Slicer #1", "owner": "Elena", "status": "Done", "priority": "P1", "points": 2 },
+    { "id": 2, "title": "Implement Hot Reload #2", "owner": "Marcus", "status": "In Review", "priority": "P2", "points": 3 },
+    { "id": 3, "title": "Audit Skia GPU Batching #3", "owner": "Priya", "status": "In Progress", "priority": "P3", "points": 5 },
+    { "id": 4, "title": "Benchmark Layout Engine #4", "owner": "Noah", "status": "Open", "priority": "P0", "points": 8 },
+    { "id": 5, "title": "Design Theme Tokens #5", "owner": "Sofia", "status": "Done", "priority": "P1", "points": 13 },
+    { "id": 6, "title": "Stabilize Form Validator #6", "owner": "Lucas", "status": "In Review", "priority": "P2", "points": 1 }
   ]
 }

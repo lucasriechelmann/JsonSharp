@@ -35,6 +35,8 @@
             "Image",
             "Modal",
             "ScrollView",
+            "VirtualList",
+            "Table",
             "Spacer",
             "Slot"
           ],
@@ -101,9 +103,64 @@
           "description": "Aspect ratio fit mode for Image widget."
         },
         "columns": {
+          "description": "Column count (integer) for Grid, or array of column definitions { key, header, width, flex, sortable, align } for Table.",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "array"
+            }
+          ]
+        },
+        "items": {
+          "type": "string",
+          "description": "Collection expression bound to Table rows (e.g. \u0027filteredBacklog\u0027)."
+        },
+        "itemHeight": {
+          "type": "number",
+          "minimum": 16,
+          "description": "Fixed row height in pixels for VirtualList or Table."
+        },
+        "rowHeight": {
+          "type": "number",
+          "minimum": 16,
+          "description": "Alias for itemHeight on Table."
+        },
+        "headerHeight": {
+          "type": "number",
+          "minimum": 20,
+          "description": "Sticky header height in pixels for Table."
+        },
+        "overscan": {
           "type": "integer",
-          "minimum": 1,
-          "description": "Number of columns for Grid container (auto-collapses to 1 on \u003C640px viewports)."
+          "minimum": 0,
+          "description": "Extra rows buffered above and below the VirtualList viewport."
+        },
+        "rowKey": {
+          "type": "string",
+          "description": "Property name identifying each row for Table selection highlight (e.g. \u0027id\u0027)."
+        },
+        "sortBy": {
+          "type": "string",
+          "description": "Active sorted column key (supports {{expression}}) for Table."
+        },
+        "sortDir": {
+          "type": "string",
+          "description": "Sort direction (\u0027asc\u0027 or \u0027desc\u0027, supports {{expression}}) for Table."
+        },
+        "selectedRow": {
+          "type": "string",
+          "description": "Selected row key expression (e.g. \u0027{{selectedRowId}}\u0027) for Table."
+        },
+        "onSort": {
+          "type": "string",
+          "description": "Action invoked with column key when clicking a sortable Table header."
+        },
+        "onRowClick": {
+          "type": "string",
+          "description": "Action invoked with clicked row item when clicking a Table row."
         },
         "options": {
           "type": "array",

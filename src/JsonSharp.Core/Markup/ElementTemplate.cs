@@ -20,10 +20,21 @@ public sealed record ElementTemplate
     public string? Src { get; init; }
     public string? Fit { get; init; }
     public int? Columns { get; init; }
+    public IReadOnlyList<TableColumn> TableColumns { get; init; } = [];
     public IReadOnlyList<SelectOption> Options { get; init; } = [];
+    public string? Items { get; init; }
+    public float? ItemHeight { get; init; }
+    public float? HeaderHeight { get; init; }
+    public int? Overscan { get; init; }
+    public string? RowKey { get; init; }
+    public string? SortBy { get; init; }
+    public string? SortDir { get; init; }
+    public string? SelectedRow { get; init; }
     public string? OnClick { get; init; }
     public string? OnSubmit { get; init; }
     public string? OnClose { get; init; }
+    public string? OnSort { get; init; }
+    public string? OnRowClick { get; init; }
     public string? Disabled { get; init; }
     public string? ErrorText { get; init; }
     public ValidationRules? Validation { get; init; }

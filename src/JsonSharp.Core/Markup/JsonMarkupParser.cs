@@ -59,10 +59,21 @@ public static class JsonMarkupParser
         string? src = null;
         string? fit = null;
         int? columns = null;
+        List<TableColumn>? tableColumns = null;
         List<SelectOption>? options = null;
+        string? itemsExpr = null;
+        float? itemHeight = null;
+        float? headerHeight = null;
+        int? overscan = null;
+        string? rowKey = null;
+        string? sortBy = null;
+        string? sortDir = null;
+        string? selectedRow = null;
         string? onClick = null;
         string? onSubmit = null;
         string? onClose = null;
+        string? onSort = null;
+        string? onRowClick = null;
         string? disabledExpr = null;
         string? errorText = null;
         ValidationRules? validation = null;
@@ -140,7 +151,44 @@ public static class JsonMarkupParser
                     fit = ExpectString(prop.Value, propPath);
                     break;
                 case "columns":
-                    columns = Math.Max(1, (int)MathF.Round(ParseFloat(prop.Value, propPath)));
+                    if (prop.Value.ValueKind == JsonValueKind.Array)
+                        tableColumns = ParseTableColumns(prop.Value, propPath);
+                    else
+                        columns = Math.Max(1, (int)MathF.Round(ParseFloat(prop.Value, propPath)));
+                    break;
+                case "tablecolumns":
+                    tableColumns = ParseTableColumns(prop.Value, propPath);
+                    break;
+                case "items":
+                    itemsExpr = ExpectString(prop.Value, propPath);
+                    break;
+                case "itemheight":
+                case "rowheight":
+                    itemHeight = MathF.Max(16f, ParseFloat(prop.Value, propPath));
+                    break;
+                case "headerheight":
+                    headerHeight = MathF.Max(20f, ParseFloat(prop.Value, propPath));
+                    break;
+                case "overscan":
+                    overscan = Math.Max(0, (int)MathF.Round(ParseFloat(prop.Value, propPath)));
+                    break;
+                case "rowkey":
+                    rowKey = ExpectString(prop.Value, propPath);
+                    break;
+                case "sortby":
+                    sortBy = ExpectString(prop.Value, propPath);
+                    break;
+                case "sortdir":
+                    sortDir = ExpectString(prop.Value, propPath);
+                    break;
+                case "selectedrow":
+                    selectedRow = ExpectStringOrNumber(prop.Value, propPath);
+                    break;
+                case "onsort":
+                    onSort = ExpectString(prop.Value, propPath);
+                    break;
+                case "onrowclick":
+                    onRowClick = ExpectString(prop.Value, propPath);
                     break;
                 case "options":
                     options = ParseSelectOptions(prop.Value, propPath);
@@ -264,10 +312,21 @@ public static class JsonMarkupParser
             Src = src,
             Fit = fit,
             Columns = columns,
+            TableColumns = tableColumns ?? [],
             Options = options ?? [],
+            Items = itemsExpr,
+            ItemHeight = itemHeight,
+            HeaderHeight = headerHeight,
+            Overscan = overscan,
+            RowKey = rowKey,
+            SortBy = sortBy,
+            SortDir = sortDir,
+            SelectedRow = selectedRow,
             OnClick = onClick,
             OnSubmit = onSubmit,
             OnClose = onClose,
+            OnSort = onSort,
+            OnRowClick = onRowClick,
             Disabled = disabledExpr,
             ErrorText = errorText,
             Validation = validation is { HasAnyRule: true } ? validation : null,
@@ -699,6 +758,57 @@ public static class JsonMarkupParser
             "bold" or "700" => FontWeight.Bold,
             _ => throw new MarkupParseException($"Invalid fontWeight '{s}' at '{path}'.", path)
         };
+    }
+
+    private static List<TableColumn> ParseTableColumns(JsonElement el, string path)
+    {
+        if (el.ValueKind != JsonValueKind.Array)
+            throw new MarkupParseException($"Expected array of column definitions for '{path}'.", path);
+
+        var cols = new List<TableColumn>();
+        int idx = 0;
+        foreach (var item in el.EnumerateArray())
+        {
+            var p = $"{path}[{idx++}]";
+            if (item.ValueKind == JsonValueKind.String)
+            {
+                var k = item.GetString() ?? string.Empty;
+                cols.Add(new TableColumn(k, k));
+                continue;
+            }
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new MarkupParseException($"Expected object or string for table column at '{p}'.", p);
+
+            string key = string.Empty;
+            string? header = null;
+            float? width = null;
+            float flex = 0f;
+            bool sortable = true;
+            var align = TextAlign.Left;
+
+            foreach (var prop in item.EnumerateObject())
+            {
+                var pp = $"{p}.{prop.Name}";
+                switch (prop.Name.ToLowerInvariant())
+                {
+                    case "key": key = ExpectString(prop.Value, pp); break;
+                    case "header":
+                    case "label":
+                    case "title": header = ExpectString(prop.Value, pp); break;
+                    case "width": width = ParseFloat(prop.Value, pp); break;
+                    case "flex": flex = ParseFloat(prop.Value, pp); break;
+                    case "sortable": sortable = prop.Value.ValueKind == JsonValueKind.True; break;
+                    case "align": align = ParseTextAlign(prop.Value, pp); break;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(key))
+                throw new MarkupParseException($"Table column at '{p}' is missing required 'key'.", p);
+
+            cols.Add(new TableColumn(key, header ?? key, width, flex, sortable, align));
+        }
+
+        return cols;
     }
 
     private static ValidationRules ParseValidationRules(JsonElement el, string path)

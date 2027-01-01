@@ -241,6 +241,17 @@ public sealed class TreeReconciler
         if (string.IsNullOrWhiteSpace(explicitError))
             explicitError = null;
 
+        IReadOnlyList<object?> tableItems = [];
+        if (typeLower == "table" && !string.IsNullOrWhiteSpace(template.Items))
+        {
+            var evaluatedItems = ExpressionEvaluator.Evaluate(template.Items, rootState, activeScope);
+            tableItems = VirtualWindowContext.MaterializeList(evaluatedItems);
+        }
+
+        var sortBy = template.SortBy is not null ? ExpressionEvaluator.Interpolate(template.SortBy, rootState, activeScope) : null;
+        var sortDir = template.SortDir is not null ? ExpressionEvaluator.Interpolate(template.SortDir, rootState, activeScope) : null;
+        var selectedRowKey = template.SelectedRow is not null ? ExpressionEvaluator.Interpolate(template.SelectedRow, rootState, activeScope) : null;
+
         var node = new UiNode
         {
             NodeId = nodeId,
@@ -253,10 +264,21 @@ public sealed class TreeReconciler
             Src = template.Src is not null ? ExpressionEvaluator.Interpolate(template.Src, rootState, activeScope) : null,
             Fit = template.Fit,
             Columns = template.Columns ?? 2,
+            TableColumns = template.TableColumns,
+            TableItems = tableItems,
+            ItemHeight = template.ItemHeight ?? (typeLower == "table" ? 38f : 40f),
+            HeaderHeight = template.HeaderHeight ?? 40f,
+            Overscan = template.Overscan ?? 3,
+            RowKey = template.RowKey,
+            SortBy = string.IsNullOrWhiteSpace(sortBy) ? null : sortBy,
+            SortDir = string.IsNullOrWhiteSpace(sortDir) ? null : sortDir,
+            SelectedRowKey = string.IsNullOrWhiteSpace(selectedRowKey) ? null : selectedRowKey,
             Options = template.Options,
             OnClick = template.OnClick,
             OnSubmit = template.OnSubmit,
             OnClose = template.OnClose,
+            OnSort = template.OnSort,
+            OnRowClick = template.OnRowClick,
             IsDisabled = isDisabled,
             Validation = template.Validation,
             ExplicitErrorText = explicitError,
@@ -278,13 +300,73 @@ public sealed class TreeReconciler
             SourceLine = template.SourceLine
         };
 
-        for (int i = 0; i < template.Children.Count; i++)
+        if (typeLower == "virtuallist")
         {
-            var childNodes = BuildNodes(template.Children[i], rootState, activeScope, nodeId, i, theme, styleSheet);
-            node.Children.AddRange(childNodes);
+            BuildVirtualizedChildren(node, template, rootState, activeScope, theme, styleSheet);
+        }
+        else
+        {
+            for (int i = 0; i < template.Children.Count; i++)
+            {
+                var childNodes = BuildNodes(template.Children[i], rootState, activeScope, nodeId, i, theme, styleSheet);
+                node.Children.AddRange(childNodes);
+            }
         }
 
         return node;
+    }
+
+    private void BuildVirtualizedChildren(
+        UiNode listNode,
+        ElementTemplate listTemplate,
+        object? rootState,
+        IReadOnlyDictionary<string, object?> scope,
+        UiTheme? theme,
+        StyleSheet? styleSheet)
+    {
+        var (scrollY, viewportH) = VirtualWindowContext.GetWindow(listNode.NodeId);
+        var gap = listNode.Style.Gap ?? 0f;
+
+        for (int i = 0; i < listTemplate.Children.Count; i++)
+        {
+            var childTemplate = listTemplate.Children[i];
+            if (!string.IsNullOrWhiteSpace(childTemplate.For))
+            {
+                var loop = ExpressionEvaluator.ParseForDirective(childTemplate.For);
+                var collectionVal = ExpressionEvaluator.Evaluate(loop.CollectionExpression, rootState, scope);
+                var items = VirtualWindowContext.MaterializeList(collectionVal);
+                var slice = VirtualWindowContext.ComputeSlice(items.Count, listNode.ItemHeight, gap, listNode.Overscan, scrollY, viewportH);
+
+                listNode.VirtualTotalCount = slice.TotalCount;
+                listNode.VirtualStartIndex = slice.StartIndex;
+                listNode.VirtualTopOffset = slice.TopOffset;
+                listNode.ScrollContentHeight = slice.TotalHeight;
+
+                var singleTemplate = childTemplate with { For = null };
+                for (int idx = slice.StartIndex; idx <= slice.EndIndex; idx++)
+                {
+                    var itemScope = new Dictionary<string, object?>(scope, StringComparer.OrdinalIgnoreCase)
+                    {
+                        [loop.ItemName] = items[idx]
+                    };
+                    if (!string.IsNullOrEmpty(loop.IndexName))
+                        itemScope[loop.IndexName] = idx;
+
+                    var itemKey = !string.IsNullOrEmpty(childTemplate.Key)
+                        ? ExpressionEvaluator.Interpolate(childTemplate.Key, rootState, itemScope)
+                        : idx.ToString(CultureInfo.InvariantCulture);
+
+                    var rowNode = BuildSingleNode(singleTemplate, rootState, itemScope, $"{listNode.NodeId}[{i}]#{itemKey}", itemKey, theme, styleSheet);
+                    if (rowNode is not null)
+                        listNode.Children.Add(rowNode);
+                }
+            }
+            else
+            {
+                var childNodes = BuildNodes(childTemplate, rootState, scope, listNode.NodeId, i, theme, styleSheet);
+                listNode.Children.AddRange(childNodes);
+            }
+        }
     }
 
     private static object? EvaluatePropValue(string raw, object? rootState, IReadOnlyDictionary<string, object?> scope)
@@ -409,13 +491,48 @@ public sealed class TreeReconciler
             nodeChanged = true;
         }
 
-        if (prev.Columns != next.Columns)
+        if (prev.Columns != next.Columns ||
+            prev.VirtualTotalCount != next.VirtualTotalCount ||
+            prev.VirtualStartIndex != next.VirtualStartIndex ||
+            MathF.Abs(prev.VirtualTopOffset - next.VirtualTopOffset) > 0.01f ||
+            MathF.Abs(prev.ItemHeight - next.ItemHeight) > 0.01f ||
+            MathF.Abs(prev.HeaderHeight - next.HeaderHeight) > 0.01f)
         {
             prev.Columns = next.Columns;
+            prev.VirtualTotalCount = next.VirtualTotalCount;
+            prev.VirtualStartIndex = next.VirtualStartIndex;
+            prev.VirtualTopOffset = next.VirtualTopOffset;
+            prev.ItemHeight = next.ItemHeight;
+            prev.HeaderHeight = next.HeaderHeight;
             layoutDirty = true;
             paintDirty = true;
         }
 
+        if (prev.IsTable)
+        {
+            if (prev.TableItems.Count != next.TableItems.Count ||
+                !ReferenceEquals(prev.TableItems, next.TableItems) ||
+                !string.Equals(prev.SortBy, next.SortBy, StringComparison.Ordinal) ||
+                !string.Equals(prev.SortDir, next.SortDir, StringComparison.Ordinal) ||
+                !string.Equals(prev.SelectedRowKey, next.SelectedRowKey, StringComparison.Ordinal))
+            {
+                prev.TableItems = next.TableItems;
+                prev.SortBy = next.SortBy;
+                prev.SortDir = next.SortDir;
+                prev.SelectedRowKey = next.SelectedRowKey;
+                layoutDirty = true;
+                paintDirty = true;
+                nodeChanged = true;
+            }
+            prev.TableColumns = next.TableColumns;
+            prev.RowKey = next.RowKey;
+            prev.OnSort = next.OnSort;
+            prev.OnRowClick = next.OnRowClick;
+            prev.CompiledOnSort = next.CompiledOnSort;
+            prev.CompiledOnRowClick = next.CompiledOnRowClick;
+        }
+
+        prev.Overscan = next.Overscan;
         prev.Options = next.Options;
         prev.Validation = next.Validation;
         if (prev.IsTouched && prev.Validation is not null && (prev.IsTextInput || prev.IsSelect))

@@ -311,8 +311,9 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                     var pl = pk.ToLowerInvariant();
                     if (pl is "$schema" or "$model" or "$comment" or "type" or "id" or "class" or "classname" or "key" or "if" or "for"
                         or "style" or "hoverstyle" or "pressedstyle" or "focusstyle" or "smstyle" or "mdstyle" or "lgstyle"
-                        or "children" or "onclick" or "onsubmit" or "onclose" or "bind" or "disabled" or "errortext"
-                        or "validation" or "rules" or "required" or "minlength" or "maxlength" or "pattern" or "validationmessage")
+                        or "children" or "onclick" or "onsubmit" or "onclose" or "onsort" or "onrowclick" or "bind" or "disabled" or "errortext"
+                        or "validation" or "rules" or "required" or "minlength" or "maxlength" or "pattern" or "validationmessage"
+                        or "items" or "itemheight" or "rowheight" or "headerheight" or "overscan" or "rowkey" or "sortby" or "sortdir" or "selectedrow" or "tablecolumns")
                         continue;
 
                     var rawVal = AsString(pv) ?? string.Empty;
@@ -486,8 +487,45 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var minVal = GetProp(el, "min")?.Num ?? 0;
         var maxVal = GetProp(el, "max")?.Num ?? 100;
         var stepVal = GetProp(el, "step")?.Num ?? 1;
-        var colsVal = Math.Max(1, (int)Math.Round(GetProp(el, "columns")?.Num ?? 2));
+        var colsProp = GetProp(el, "columns");
+        var colsVal = colsProp is { Kind: JKind.Number } ? Math.Max(1, (int)Math.Round(colsProp.Num)) : 2;
+        var tableColsCs = EmitTableColumns(GetProp(el, "tablecolumns") ?? (colsProp is { Kind: JKind.Array } ? colsProp : null));
         var optionsCs = EmitSelectOptions(GetProp(el, "options"));
+        var itemHeightVal = GetProp(el, "itemheight")?.Num ?? GetProp(el, "rowheight")?.Num ?? (tl == "table" ? 38.0 : 40.0);
+        var headerHeightVal = GetProp(el, "headerheight")?.Num ?? 40.0;
+        var overscanVal = Math.Max(0, (int)Math.Round(GetProp(el, "overscan")?.Num ?? 3));
+        var rowKeyRaw = GetProp(el, "rowkey")?.Str;
+        var sortByRaw = GetProp(el, "sortby")?.Str;
+        var sortDirRaw = GetProp(el, "sortdir")?.Str;
+        var selectedRowRaw = AsString(GetProp(el, "selectedrow"));
+        var onSortRaw = GetProp(el, "onsort")?.Str;
+        var onRowClickRaw = GetProp(el, "onrowclick")?.Str;
+
+        var sortByCs = sortByRaw is not null ? compiler.CompileInterpolation(sortByRaw, activeScope, el.Line) : "null";
+        var sortDirCs = sortDirRaw is not null ? compiler.CompileInterpolation(sortDirRaw, activeScope, el.Line) : "null";
+        var selectedRowCs = selectedRowRaw is not null ? compiler.CompileInterpolation(selectedRowRaw, activeScope, el.Line) : "null";
+
+        string tableItemsCs = "System.Array.Empty<object?>()";
+        var itemsRaw = GetProp(el, "items")?.Str;
+        if (tl == "table" && !string.IsNullOrWhiteSpace(itemsRaw))
+        {
+            var (itemsExprCs, _) = compiler.CompileExpression(itemsRaw!, activeScope, el.Line);
+            tableItemsCs = $"VirtualWindowContext.MaterializeList({itemsExprCs})";
+        }
+
+        string onSortCs = "null";
+        if (!string.IsNullOrWhiteSpace(onSortRaw))
+        {
+            var (lambda, ok) = compiler.CompileUnaryCallback(onSortRaw!, "__col", castParamToMethodType: false, el.Line);
+            if (ok && lambda is not null) onSortCs = lambda;
+        }
+
+        string onRowClickCs = "null";
+        if (!string.IsNullOrWhiteSpace(onRowClickRaw))
+        {
+            var (lambda, ok) = compiler.CompileUnaryCallback(onRowClickRaw!, "__row", castParamToMethodType: true, el.Line);
+            if (ok && lambda is not null) onRowClickCs = lambda;
+        }
 
         sb.AppendLine($"{pad}var {nodeVar} = new UiNode");
         sb.AppendLine($"{pad}{{");
@@ -500,11 +538,22 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    Src = {srcCs},");
         sb.AppendLine($"{pad}    Fit = {fitCs},");
         sb.AppendLine($"{pad}    Columns = {colsVal},");
+        if (tableColsCs is not null) sb.AppendLine($"{pad}    TableColumns = {tableColsCs},");
+        if (tl == "table") sb.AppendLine($"{pad}    TableItems = {tableItemsCs},");
+        sb.AppendLine($"{pad}    ItemHeight = {FmtFloat(itemHeightVal)},");
+        sb.AppendLine($"{pad}    HeaderHeight = {FmtFloat(headerHeightVal)},");
+        sb.AppendLine($"{pad}    Overscan = {overscanVal},");
+        if (rowKeyRaw is not null) sb.AppendLine($"{pad}    RowKey = {Quote(rowKeyRaw)},");
+        if (sortByRaw is not null) sb.AppendLine($"{pad}    SortBy = string.IsNullOrWhiteSpace({sortByCs}) ? null : {sortByCs},");
+        if (sortDirRaw is not null) sb.AppendLine($"{pad}    SortDir = string.IsNullOrWhiteSpace({sortDirCs}) ? null : {sortDirCs},");
+        if (selectedRowRaw is not null) sb.AppendLine($"{pad}    SelectedRowKey = string.IsNullOrWhiteSpace({selectedRowCs}) ? null : {selectedRowCs},");
         if (optionsCs is not null) sb.AppendLine($"{pad}    Options = {optionsCs},");
         if (bindRaw is not null) sb.AppendLine($"{pad}    Bind = {Quote(bindRaw)},");
         if (onClickRaw is not null) sb.AppendLine($"{pad}    OnClick = {Quote(onClickRaw)},");
         if (onSubmitRaw is not null) sb.AppendLine($"{pad}    OnSubmit = {Quote(onSubmitRaw)},");
         if (onCloseRaw is not null) sb.AppendLine($"{pad}    OnClose = {Quote(onCloseRaw)},");
+        if (onSortRaw is not null) sb.AppendLine($"{pad}    OnSort = {Quote(onSortRaw)},");
+        if (onRowClickRaw is not null) sb.AppendLine($"{pad}    OnRowClick = {Quote(onRowClickRaw)},");
         sb.AppendLine($"{pad}    IsDisabled = {disabledCs},");
         sb.AppendLine($"{pad}    ExplicitErrorText = string.IsNullOrWhiteSpace({errorTextCs}) ? null : {errorTextCs},");
         if (validationCs is not null) sb.AppendLine($"{pad}    Validation = {validationCs},");
@@ -520,6 +569,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    CompiledOnSubmitAsync = {onSubmitAsyncCs},");
         sb.AppendLine($"{pad}    CompiledOnClose = {onCloseCs},");
         sb.AppendLine($"{pad}    CompiledOnCloseAsync = {onCloseAsyncCs},");
+        sb.AppendLine($"{pad}    CompiledOnSort = {onSortCs},");
+        sb.AppendLine($"{pad}    CompiledOnRowClick = {onRowClickCs},");
         sb.AppendLine($"{pad}    CompiledBindSetter = {bindSetterCs},");
         sb.AppendLine($"{pad}    Style = {styleCs},");
         sb.AppendLine($"{pad}    HoverStyle = {hoverCs},");
@@ -534,10 +585,76 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var children = GetProp(el, "children");
         if (children?.Kind == JKind.Array && children.Items is { Count: > 0 })
         {
-            for (int i = 0; i < children.Items.Count; i++)
+            if (tl == "virtuallist")
             {
-                EmitTypedElement(spc, filePath, children.Items[i], compiler, components, activeScope,
-                    $"{nodeVar}.Children", $"{nodeVar}.NodeId", i, sb, indent, ref counter);
+                var winVar = $"__vw_{counter++}";
+                sb.AppendLine($"{pad}var {winVar} = VirtualWindowContext.GetWindow({nodeVar}.NodeId);");
+                for (int i = 0; i < children.Items.Count; i++)
+                {
+                    var childEl = children.Items[i];
+                    var childFor = GetProp(childEl, "for")?.Str;
+                    if (!string.IsNullOrWhiteSpace(childFor))
+                    {
+                        var inIdx = childFor!.IndexOf(" in ", StringComparison.OrdinalIgnoreCase);
+                        if (inIdx > 0)
+                        {
+                            var lhs = childFor.Substring(0, inIdx).Trim().Trim('(', ')');
+                            var parts = lhs.Split(',');
+                            var itemVar = parts[0].Trim();
+                            var indexAlias = parts.Length > 1 ? parts[1].Trim() : null;
+                            var collExpr = childFor.Substring(inIdx + 4).Trim();
+                            var (collCs, collType) = compiler.CompileExpression(collExpr, activeScope, childEl.Line);
+                            var elemType = TypedExpressionCompiler.GetEnumerableElementType(collType);
+                            var elemTypeName = elemType?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                            var listVar = $"__vlist_{counter++}";
+                            var sliceVar = $"__vslice_{counter++}";
+                            var idxVar = $"__vidx_{counter++}";
+                            var loopVar = $"__vitem_{counter++}";
+
+                            sb.AppendLine($"{pad}var {listVar} = VirtualWindowContext.MaterializeList({collCs});");
+                            sb.AppendLine($"{pad}var {sliceVar} = VirtualWindowContext.ComputeSlice({listVar}.Count, {nodeVar}.ItemHeight, {nodeVar}.Style.Gap ?? 0f, {nodeVar}.Overscan, {winVar}.ScrollY, {winVar}.ViewportH);");
+                            sb.AppendLine($"{pad}{nodeVar}.VirtualTotalCount = {sliceVar}.TotalCount;");
+                            sb.AppendLine($"{pad}{nodeVar}.VirtualStartIndex = {sliceVar}.StartIndex;");
+                            sb.AppendLine($"{pad}{nodeVar}.VirtualTopOffset = {sliceVar}.TopOffset;");
+                            sb.AppendLine($"{pad}{nodeVar}.ScrollContentHeight = {sliceVar}.TotalHeight;");
+                            sb.AppendLine($"{pad}for (int {idxVar} = {sliceVar}.StartIndex; {idxVar} <= {sliceVar}.EndIndex; {idxVar}++)");
+                            sb.AppendLine($"{pad}{{");
+                            if (!string.IsNullOrEmpty(elemTypeName))
+                                sb.AppendLine($"{pad}    var {loopVar} = ({elemTypeName}){listVar}[{idxVar}]!;");
+                            else
+                                sb.AppendLine($"{pad}    var {loopVar} = {listVar}[{idxVar}];");
+
+                            var innerScope = new Dictionary<string, ScopedVar>(activeScope, StringComparer.OrdinalIgnoreCase)
+                            {
+                                [itemVar] = new ScopedVar(loopVar, elemType)
+                            };
+                            if (!string.IsNullOrEmpty(indexAlias))
+                                innerScope[indexAlias!] = new ScopedVar(idxVar, null);
+
+                            var stripped = WithoutProp(childEl, "for");
+                            var keyRaw = GetProp(childEl, "key")?.Str;
+                            var rowKeyCs = !string.IsNullOrEmpty(keyRaw)
+                                ? compiler.CompileInterpolation(keyRaw!, innerScope, childEl.Line)
+                                : $"{idxVar}.ToString(System.Globalization.CultureInfo.InvariantCulture)";
+
+                            EmitTypedSingle(spc, filePath, stripped, compiler, components, innerScope, $"{nodeVar}.Children",
+                                $"$\"{{{nodeVar}.NodeId}}[{i}]#{{{rowKeyCs}}}\"", rowKeyCs, sb, indent + 4, ref counter);
+
+                            sb.AppendLine($"{pad}}}");
+                            continue;
+                        }
+                    }
+                    EmitTypedElement(spc, filePath, childEl, compiler, components, activeScope,
+                        $"{nodeVar}.Children", $"{nodeVar}.NodeId", i, sb, indent, ref counter);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < children.Items.Count; i++)
+                {
+                    EmitTypedElement(spc, filePath, children.Items[i], compiler, components, activeScope,
+                        $"{nodeVar}.Children", $"{nodeVar}.NodeId", i, sb, indent, ref counter);
+                }
             }
         }
 
@@ -700,9 +817,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
 
         string? type = null, modelType = null, id = null, classAttr = null, key = null, ifExpr = null, forExpr = null;
         string? text = null, label = null, placeholder = null, bind = null, src = null, fit = null, onClick = null, onSubmit = null, onClose = null, disabled = null, errorText = null;
-        double? min = null, max = null, step = null;
-        int? columns = null;
-        JVal? optionsVal = null;
+        string? items = null, rowKey = null, sortBy = null, sortDir = null, selectedRow = null, onSort = null, onRowClick = null;
+        double? min = null, max = null, step = null, itemHeight = null, headerHeight = null;
+        int? columns = null, overscan = null;
+        JVal? optionsVal = null, tableColumnsVal = null;
         JVal? style = null, hoverStyle = null, pressedStyle = null, focusStyle = null, smStyle = null, mdStyle = null, lgStyle = null, children = null;
         var extraProps = new List<(string K, string V)>();
 
@@ -727,7 +845,22 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "bind": bind = v.Str; break;
                 case "src": src = v.Str; break;
                 case "fit": fit = v.Str; break;
-                case "columns": columns = Math.Max(1, (int)Math.Round(v.Num)); break;
+                case "columns":
+                    if (v.Kind == JKind.Array) tableColumnsVal = v;
+                    else columns = Math.Max(1, (int)Math.Round(v.Num));
+                    break;
+                case "tablecolumns": tableColumnsVal = v; break;
+                case "items": items = v.Str; break;
+                case "itemheight":
+                case "rowheight": itemHeight = Math.Max(16.0, v.Num); break;
+                case "headerheight": headerHeight = Math.Max(20.0, v.Num); break;
+                case "overscan": overscan = Math.Max(0, (int)Math.Round(v.Num)); break;
+                case "rowkey": rowKey = v.Str; break;
+                case "sortby": sortBy = v.Str; break;
+                case "sortdir": sortDir = v.Str; break;
+                case "selectedrow": selectedRow = AsString(v); break;
+                case "onsort": onSort = v.Str; break;
+                case "onrowclick": onRowClick = v.Str; break;
                 case "options": optionsVal = v; break;
                 case "min": min = v.Num; break;
                 case "max": max = v.Num; break;
@@ -780,6 +913,18 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         if (src is not null) sb.AppendLine($"{inner}Src = {Quote(src)},");
         if (fit is not null) sb.AppendLine($"{inner}Fit = {Quote(fit)},");
         if (columns.HasValue) sb.AppendLine($"{inner}Columns = {columns.Value},");
+        var tplTableCols = EmitTableColumns(tableColumnsVal);
+        if (tplTableCols is not null) sb.AppendLine($"{inner}TableColumns = {tplTableCols},");
+        if (items is not null) sb.AppendLine($"{inner}Items = {Quote(items)},");
+        if (itemHeight.HasValue) sb.AppendLine($"{inner}ItemHeight = {FmtFloat(itemHeight.Value)},");
+        if (headerHeight.HasValue) sb.AppendLine($"{inner}HeaderHeight = {FmtFloat(headerHeight.Value)},");
+        if (overscan.HasValue) sb.AppendLine($"{inner}Overscan = {overscan.Value},");
+        if (rowKey is not null) sb.AppendLine($"{inner}RowKey = {Quote(rowKey)},");
+        if (sortBy is not null) sb.AppendLine($"{inner}SortBy = {Quote(sortBy)},");
+        if (sortDir is not null) sb.AppendLine($"{inner}SortDir = {Quote(sortDir)},");
+        if (selectedRow is not null) sb.AppendLine($"{inner}SelectedRow = {Quote(selectedRow)},");
+        if (onSort is not null) sb.AppendLine($"{inner}OnSort = {Quote(onSort)},");
+        if (onRowClick is not null) sb.AppendLine($"{inner}OnRowClick = {Quote(onRowClick)},");
         var tplOpts = EmitSelectOptions(optionsVal);
         if (tplOpts is not null) sb.AppendLine($"{inner}Options = {tplOpts},");
         if (min.HasValue) sb.AppendLine($"{inner}Min = {FmtFloat(min.Value)},");
@@ -1051,6 +1196,36 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var patCs = !string.IsNullOrEmpty(pattern) ? Quote(pattern!) : "null";
         var msgCs = !string.IsNullOrEmpty(message) ? Quote(message!) : "null";
         return $"new ValidationRules({(required ? "true" : "false")}, {minCs}, {maxCs}, {patCs}, {msgCs})";
+    }
+
+    private static string? EmitTableColumns(JVal? cols)
+    {
+        if (cols is null || cols.Kind != JKind.Array || cols.Items is null || cols.Items.Count == 0)
+            return null;
+
+        var items = new List<string>();
+        foreach (var item in cols.Items)
+        {
+            if (item.Kind == JKind.String)
+            {
+                var k = item.Str ?? string.Empty;
+                items.Add($"new TableColumn({Quote(k)}, {Quote(k)})");
+            }
+            else if (item.Kind == JKind.Object)
+            {
+                var key = AsString(GetProp(item, "key")) ?? string.Empty;
+                var hdr = AsString(GetProp(item, "header") ?? GetProp(item, "label") ?? GetProp(item, "title")) ?? key;
+                var wProp = GetProp(item, "width");
+                var wCs = wProp is { Kind: JKind.Number } ? FmtFloat(wProp.Num) : "null";
+                var flexVal = GetProp(item, "flex")?.Num ?? 0.0;
+                var sortProp = GetProp(item, "sortable");
+                var sortable = sortProp is null || sortProp.BoolVal;
+                var alignCs = EmitTextAlign(GetProp(item, "align")?.Str);
+                items.Add($"new TableColumn({Quote(key)}, {Quote(hdr)}, {wCs}, {FmtFloat(flexVal)}, {(sortable ? "true" : "false")}, {alignCs})");
+            }
+        }
+
+        return $"new TableColumn[] {{ {string.Join(", ", items)} }}";
     }
 
     private static string? EmitSelectOptions(JVal? options)

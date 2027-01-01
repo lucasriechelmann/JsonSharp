@@ -46,6 +46,12 @@
         },
         {
           "type": "Button",
+          "class": "nav-item {{activePage == 'data' ? 'nav-item-active' : ''}}",
+          "label": "Data (5k)",
+          "onClick": "Navigate('data')"
+        },
+        {
+          "type": "Button",
           "class": "nav-item {{activePage == 'settings' ? 'nav-item-active' : ''}}",
           "label": "Settings",
           "onClick": "Navigate('settings')"
@@ -75,6 +81,7 @@
       "style": { "flex": 1, "padding": 24, "align": "stretch" },
       "children": [
         { "type": "TasksPage", "if": "activePage == 'tasks'" },
+        { "type": "DataPage", "if": "activePage == 'data'" },
         { "type": "SettingsPage", "if": "activePage == 'settings'" }
       ]
     },
@@ -103,7 +110,7 @@
                   "type": "Column",
                   "style": { "gap": 2 },
                   "children": [
-                    { "type": "Text", "class": "title", "text": "JsonSharp v0.4" },
+                    { "type": "Text", "class": "title", "text": "JsonSharp v0.8" },
                     { "type": "Text", "class": "subtitle", "text": "Declarative JSONC UI Framework for .NET 11" }
                   ]
                 }

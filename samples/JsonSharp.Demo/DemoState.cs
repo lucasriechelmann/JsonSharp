@@ -4,6 +4,7 @@ using JsonSharp.Core.State;
 namespace JsonSharp.Demo;
 
 public sealed record TaskItem(int Id, string Title, string Tag, bool Done);
+public sealed record BacklogItem(int Id, string Title, string Owner, string Status, string Priority, int Points);
 
 public sealed class DemoState : IThemeAwareState, IToastAwareState
 {
@@ -21,9 +22,55 @@ public sealed class DemoState : IThemeAwareState, IToastAwareState
     public State<int> CardRadius { get; } = new(12);
     public State<int> Version { get; } = new(0);
 
+    // v0.8 Virtualized 5,000-row DataTable state
+    public State<string> BacklogSearch { get; } = new(string.Empty);
+    public State<string> SortColumn { get; } = new("id");
+    public State<string> SortDirection { get; } = new("asc");
+    public State<int> SelectedBacklogId { get; } = new(0);
+
+    private readonly List<BacklogItem> _backlog = [];
+    private string _cachedQueryKey = string.Empty;
+    private IReadOnlyList<BacklogItem> _cachedFilteredBacklog = [];
+
     public string ActiveTheme => IsDarkMode.Value ? "dark" : "light";
 
     public List<TaskItem> Tasks { get; } = [];
+
+    public IReadOnlyList<BacklogItem> FilteredBacklog
+    {
+        get
+        {
+            var key = $"{BacklogSearch.Value}|{SortColumn.Value}|{SortDirection.Value}";
+            if (string.Equals(key, _cachedQueryKey, StringComparison.Ordinal))
+                return _cachedFilteredBacklog;
+
+            var q = BacklogSearch.Value.Trim();
+            IEnumerable<BacklogItem> seq = string.IsNullOrEmpty(q)
+                ? _backlog
+                : _backlog.Where(b =>
+                    b.Title.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    b.Owner.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    b.Status.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    b.Priority.Contains(q, StringComparison.OrdinalIgnoreCase));
+
+            var desc = string.Equals(SortDirection.Value, "desc", StringComparison.OrdinalIgnoreCase);
+            seq = SortColumn.Value.ToLowerInvariant() switch
+            {
+                "title" => desc ? seq.OrderByDescending(b => b.Title) : seq.OrderBy(b => b.Title),
+                "owner" => desc ? seq.OrderByDescending(b => b.Owner) : seq.OrderBy(b => b.Owner),
+                "status" => desc ? seq.OrderByDescending(b => b.Status) : seq.OrderBy(b => b.Status),
+                "priority" => desc ? seq.OrderByDescending(b => b.Priority) : seq.OrderBy(b => b.Priority),
+                "points" => desc ? seq.OrderByDescending(b => b.Points) : seq.OrderBy(b => b.Points),
+                _ => desc ? seq.OrderByDescending(b => b.Id) : seq.OrderBy(b => b.Id)
+            };
+
+            _cachedFilteredBacklog = seq.ToList();
+            _cachedQueryKey = key;
+            return _cachedFilteredBacklog;
+        }
+    }
+
+    public int FilteredBacklogCount => FilteredBacklog.Count;
 
     public int TotalCount => Tasks.Count;
     public int CompletedCount => Tasks.Count(t => t.Done);
@@ -42,11 +89,33 @@ public sealed class DemoState : IThemeAwareState, IToastAwareState
     public DemoState()
     {
         SeedDefaults();
+        SeedBacklog();
     }
 
     public void Navigate(string page) => ActivePage.Value = page;
     public void OpenAbout() => ShowAboutModal.Value = true;
     public void CloseAbout() => ShowAboutModal.Value = false;
+
+    public void ClearBacklogSearch() => BacklogSearch.Value = string.Empty;
+
+    public void ToggleSort(string column)
+    {
+        if (string.Equals(SortColumn.Value, column, StringComparison.OrdinalIgnoreCase))
+        {
+            SortDirection.Value = SortDirection.Value == "asc" ? "desc" : "asc";
+        }
+        else
+        {
+            SortColumn.Value = column;
+            SortDirection.Value = "asc";
+        }
+    }
+
+    public void SelectBacklogRow(BacklogItem row)
+    {
+        SelectedBacklogId.Value = row.Id;
+        Toasts.Info($"Selected #{row.Id}: {row.Title}");
+    }
 
     public void AddTask()
     {
@@ -159,5 +228,27 @@ public sealed class DemoState : IThemeAwareState, IToastAwareState
     private void Seed(string title, string tag, bool done)
     {
         Tasks.Add(new TaskItem(_nextId++, title, tag, done));
+    }
+
+    private void SeedBacklog()
+    {
+        string[] prefixes = ["Optimize", "Refactor", "Implement", "Audit", "Benchmark", "Design", "Stabilize", "Document"];
+        string[] areas = ["Skia GPU Batching", "Layout Engine", "Roslyn Generator", "VirtualList Slicer", "Theme Tokens", "Form Validator", "Hot Reload", "VS Code Bridge"];
+        string[] owners = ["Lucas", "Elena", "Marcus", "Priya", "Noah", "Sofia"];
+        string[] statuses = ["Open", "In Progress", "In Review", "Done"];
+        string[] priorities = ["P0", "P1", "P2", "P3"];
+        int[] points = [1, 2, 3, 5, 8, 13];
+
+        for (int i = 1; i <= 5000; i++)
+        {
+            var title = $"{prefixes[i % prefixes.Length]} {areas[(i * 3) % areas.Length]} #{i}";
+            _backlog.Add(new BacklogItem(
+                Id: i,
+                Title: title,
+                Owner: owners[i % owners.Length],
+                Status: statuses[(i * 7) % statuses.Length],
+                Priority: priorities[(i * 5) % priorities.Length],
+                Points: points[i % points.Length]));
+        }
     }
 }

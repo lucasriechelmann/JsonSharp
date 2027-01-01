@@ -338,14 +338,17 @@ public sealed class UiSession : IDisposable
                 {
                     SyncPaletteFromState();
                     ReconcileResult result;
-                    if (_compiledBuilder is not null)
+                    using (VirtualWindowContext.Push(_root))
                     {
-                        var built = _compiledBuilder(State, _registry, Theme, StyleSheet);
-                        result = TreeReconciler.ReconcileBuiltTree(built, _root);
-                    }
-                    else
-                    {
-                        result = _reconciler.Reconcile(_template, State, _root, Theme, StyleSheet);
+                        if (_compiledBuilder is not null)
+                        {
+                            var built = _compiledBuilder(State, _registry, Theme, StyleSheet);
+                            result = TreeReconciler.ReconcileBuiltTree(built, _root);
+                        }
+                        else
+                        {
+                            result = _reconciler.Reconcile(_template, State, _root, Theme, StyleSheet);
+                        }
                     }
 
                     _root = result.Root;
@@ -803,8 +806,126 @@ public sealed class UiSession : IDisposable
             return false;
 
         scrollNode.ScrollOffsetY = next;
+
+        if (scrollNode.IsVirtualList)
+        {
+            var pad = scrollNode.Style.Padding ?? Thickness.Zero;
+            var viewH = scrollNode.Bounds.Height > 1f ? MathF.Max(1f, scrollNode.Bounds.Height - pad.Vertical) : 600f;
+            var slice = VirtualWindowContext.ComputeSlice(
+                scrollNode.VirtualTotalCount,
+                scrollNode.ItemHeight,
+                scrollNode.Style.Gap ?? 0f,
+                scrollNode.Overscan,
+                next,
+                viewH);
+
+            if (slice.StartIndex != scrollNode.VirtualStartIndex)
+            {
+                lock (_sync)
+                {
+                    _treeDirty = true;
+                    _layoutDirty = true;
+                    _paintDirty = true;
+                }
+                Invalidated?.Invoke();
+                return true;
+            }
+        }
+
         MarkPaintDirty();
         return true;
+    }
+
+    public bool DispatchTableSort(UiNode tableNode, string columnKey)
+    {
+        if (!tableNode.IsTable || tableNode.IsDisabled || string.IsNullOrWhiteSpace(columnKey))
+            return false;
+
+        if (tableNode.CompiledOnSort is not null)
+        {
+            try
+            {
+                tableNode.CompiledOnSort(columnKey);
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled table sort failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(tableNode.OnSort))
+            return false;
+
+        try
+        {
+            var expr = tableNode.OnSort.Contains('(')
+                ? tableNode.OnSort
+                : $"{tableNode.OnSort}('{columnKey.Replace("'", "\\'")}')";
+            var invoked = ExpressionEvaluator.InvokeActionWithResult(expr, State, tableNode.Scope, out var res);
+            if (invoked)
+            {
+                ObserveAsyncAction(tableNode, res, tableNode.OnSort);
+                MarkTreeDirty();
+            }
+            return invoked;
+        }
+        catch (Exception ex)
+        {
+            SetError($"Table sort action '{tableNode.OnSort}' failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public bool DispatchTableRowClick(UiNode tableNode, int rowIndex)
+    {
+        if (!tableNode.IsTable || tableNode.IsDisabled || rowIndex < 0 || rowIndex >= tableNode.TableItems.Count)
+            return false;
+
+        var rowItem = tableNode.TableItems[rowIndex];
+        if (tableNode.CompiledOnRowClick is not null)
+        {
+            try
+            {
+                tableNode.CompiledOnRowClick(rowItem);
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled table row click failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(tableNode.OnRowClick))
+            return false;
+
+        try
+        {
+            var rowScope = new Dictionary<string, object?>(tableNode.Scope, StringComparer.OrdinalIgnoreCase)
+            {
+                ["row"] = rowItem,
+                ["rowIndex"] = rowIndex
+            };
+            var expr = tableNode.OnRowClick.Contains('(')
+                ? tableNode.OnRowClick
+                : $"{tableNode.OnRowClick}(row)";
+            var invoked = ExpressionEvaluator.InvokeActionWithResult(expr, State, rowScope, out var res);
+            if (invoked)
+            {
+                ObserveAsyncAction(tableNode, res, tableNode.OnRowClick);
+                MarkTreeDirty();
+            }
+            return invoked;
+        }
+        catch (Exception ex)
+        {
+            SetError($"Table row click '{tableNode.OnRowClick}' failed: {ex.Message}");
+            return false;
+        }
     }
 
     private void SetError(string message)

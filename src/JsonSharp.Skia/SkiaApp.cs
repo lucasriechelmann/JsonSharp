@@ -327,6 +327,18 @@ public sealed class SkiaApp : IDisposable
             _forceRepaint = true;
             return;
         }
+        if (res.TableSortNode is not null && res.TableSortColumnKey is not null)
+        {
+            _session.DispatchTableSort(res.TableSortNode, res.TableSortColumnKey);
+            _forceRepaint = true;
+            return;
+        }
+        if (res.TableRowNode is not null && res.TableRowIndex >= 0)
+        {
+            _session.DispatchTableRowClick(res.TableRowNode, res.TableRowIndex);
+            _forceRepaint = true;
+            return;
+        }
         if (res.DismissedModal is not null)
         {
             _session.DispatchCloseModal(res.DismissedModal);
@@ -346,12 +358,18 @@ public sealed class SkiaApp : IDisposable
         }
     }
 
-    private static void UpdateCursor(IMouse mouse, UiNode? hovered)
+    private void UpdateCursor(IMouse mouse, UiNode? hovered)
     {
         try
         {
             if (hovered is null)
-                mouse.Cursor.StandardCursor = StandardCursor.Arrow;
+            {
+                var tbl = _hitTester.HoveredTable;
+                var overInteractiveTable = tbl is not null &&
+                    ((tbl.HoveredHeaderIndex >= 0 && tbl.HoveredHeaderIndex < tbl.TableColumns.Count && tbl.TableColumns[tbl.HoveredHeaderIndex].Sortable) ||
+                     (tbl.HoveredRowIndex >= 0 && (!string.IsNullOrEmpty(tbl.OnRowClick) || tbl.CompiledOnRowClick is not null)));
+                mouse.Cursor.StandardCursor = overInteractiveTable ? StandardCursor.Hand : StandardCursor.Arrow;
+            }
             else if (hovered.IsTextInput)
                 mouse.Cursor.StandardCursor = StandardCursor.IBeam;
             else if (hovered.IsInteractive)

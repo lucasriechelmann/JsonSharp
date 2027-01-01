@@ -1,0 +1,95 @@
+{
+  "$schema": "../jsonsharp.schema.json",
+  // Data Explorer Page — 5,000-row virtualized sortable Table (auto-loaded from Views/Pages/DataPage.jui.json)
+  "type": "Column",
+  "style": { "flex": 1, "gap": 14, "align": "stretch" },
+  "children": [
+    {
+      "type": "Row",
+      "class": "card",
+      "style": {
+        "align": "center",
+        "justify": "space-between",
+        "padding": [14, 20],
+        "borderRadius": "{{cardRadius}}"
+      },
+      "children": [
+        {
+          "type": "Column",
+          "style": { "gap": 3 },
+          "children": [
+            { "type": "Text", "class": "title", "text": "Backlog DataTable" },
+            { "type": "Text", "class": "subtitle", "text": "Virtualized 60 FPS scrolling, sticky headers, column sorting & row selection" }
+          ]
+        },
+        {
+          "type": "Box",
+          "class": "tag-pill",
+          "style": { "padding": [6, 12] },
+          "children": [
+            {
+              "type": "Text",
+              "text": "{{filteredBacklogCount}} / 5,000 rows",
+              "style": { "fontSize": 12, "fontWeight": "semibold", "color": "@accent" }
+            }
+          ]
+        }
+      ]
+    },
+
+    // Live Search Bar
+    {
+      "type": "Row",
+      "style": { "gap": 10, "align": "center" },
+      "children": [
+        {
+          "type": "TextInput",
+          "id": "backlog-search-input",
+          "class": "input",
+          "bind": "backlogSearch",
+          "placeholder": "Filter 5,000 rows by title, owner, status, or priority...",
+          "style": { "flex": 1 }
+        },
+        {
+          "type": "Button",
+          "class": "btn",
+          "if": "backlogSearch != ''",
+          "label": "Clear",
+          "onClick": "ClearBacklogSearch"
+        }
+      ]
+    },
+
+    // Virtualized Sortable Table
+    {
+      "type": "Table",
+      "id": "backlog-table",
+      "items": "filteredBacklog",
+      "rowHeight": 36,
+      "headerHeight": 38,
+      "rowKey": "id",
+      "sortBy": "{{sortColumn}}",
+      "sortDir": "{{sortDirection}}",
+      "selectedRow": "{{selectedBacklogId}}",
+      "onSort": "ToggleSort",
+      "onRowClick": "SelectBacklogRow",
+      "columns": [
+        { "key": "id", "header": "ID", "width": 68, "sortable": true, "align": "right" },
+        { "key": "title", "header": "Title", "flex": 1, "sortable": true },
+        { "key": "owner", "header": "Owner", "width": 105, "sortable": true },
+        { "key": "status", "header": "Status", "width": 110, "sortable": true },
+        { "key": "priority", "header": "Priority", "width": 86, "sortable": true, "align": "center" },
+        { "key": "points", "header": "Pts", "width": 64, "sortable": true, "align": "right" }
+      ],
+      "style": {
+        "flex": 1,
+        "background": "@surface",
+        "color": "@text",
+        "borderColor": "@border",
+        "borderWidth": 1,
+        "borderRadius": "{{cardRadius}}",
+        "fontSize": 13
+      }
+    }
+  ]
+}

@@ -15,10 +15,24 @@ public sealed class UiNode
     public string? Src { get; set; }
     public string? Fit { get; set; }
     public int Columns { get; set; } = 2;
+    public IReadOnlyList<TableColumn> TableColumns { get; set; } = [];
+    public IReadOnlyList<object?> TableItems { get; set; } = [];
+    public float ItemHeight { get; set; } = 40f;
+    public float HeaderHeight { get; set; } = 40f;
+    public int Overscan { get; set; } = 3;
+    public int VirtualTotalCount { get; set; }
+    public int VirtualStartIndex { get; set; }
+    public float VirtualTopOffset { get; set; }
+    public string? RowKey { get; set; }
+    public string? SortBy { get; set; }
+    public string? SortDir { get; set; }
+    public string? SelectedRowKey { get; set; }
     public IReadOnlyList<SelectOption> Options { get; set; } = [];
     public string? OnClick { get; set; }
     public string? OnSubmit { get; set; }
     public string? OnClose { get; set; }
+    public string? OnSort { get; set; }
+    public string? OnRowClick { get; set; }
     public bool IsDisabled { get; set; }
     public bool IsBusy { get; set; }
     public ValidationRules? Validation { get; set; }
@@ -38,6 +52,8 @@ public sealed class UiNode
     public Func<Task>? CompiledOnSubmitAsync { get; set; }
     public Action? CompiledOnClose { get; set; }
     public Func<Task>? CompiledOnCloseAsync { get; set; }
+    public Action<string>? CompiledOnSort { get; set; }
+    public Action<object?>? CompiledOnRowClick { get; set; }
     public Action<object?>? CompiledBindSetter { get; set; }
 
     public IReadOnlyDictionary<string, object?> Scope { get; set; } = EmptyScope;
@@ -58,6 +74,8 @@ public sealed class UiNode
     public bool IsFocused { get; set; }
     public bool IsDropdownOpen { get; set; }
     public int HoveredOptionIndex { get; set; } = -1;
+    public int HoveredRowIndex { get; set; } = -1;
+    public int HoveredHeaderIndex { get; set; } = -1;
     public Rect DropdownPopupBounds { get; set; }
     public int CaretIndex { get; set; }
     public int SelectionAnchor { get; set; }
@@ -73,7 +91,9 @@ public sealed class UiNode
     public Rect Bounds { get; set; }
 
     public bool IsTextInput => Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase);
-    public bool IsScrollable => Type.Equals("ScrollView", StringComparison.OrdinalIgnoreCase);
+    public bool IsVirtualList => Type.Equals("VirtualList", StringComparison.OrdinalIgnoreCase);
+    public bool IsTable => Type.Equals("Table", StringComparison.OrdinalIgnoreCase);
+    public bool IsScrollable => Type.Equals("ScrollView", StringComparison.OrdinalIgnoreCase) || IsVirtualList || IsTable;
     public bool IsToggle => Type.Equals("Toggle", StringComparison.OrdinalIgnoreCase);
     public bool IsSlider => Type.Equals("Slider", StringComparison.OrdinalIgnoreCase);
     public bool IsSelect => Type.Equals("Select", StringComparison.OrdinalIgnoreCase);
@@ -103,7 +123,8 @@ public sealed class UiNode
         get
         {
             var pad = Style.Padding ?? Thickness.Zero;
-            var viewportH = MathF.Max(0, Bounds.Height - pad.Vertical);
+            var headerReserve = IsTable ? HeaderHeight : 0f;
+            var viewportH = MathF.Max(0, Bounds.Height - pad.Vertical - headerReserve);
             return MathF.Max(0, ScrollContentHeight - viewportH);
         }
     }

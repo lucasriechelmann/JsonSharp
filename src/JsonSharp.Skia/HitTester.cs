@@ -11,7 +11,11 @@ public readonly record struct PointerUpdateResult(
     float SliderRatio = 0f,
     UiNode? DismissedModal = null,
     UiNode? SelectedDropdown = null,
-    string? SelectedOptionValue = null);
+    string? SelectedOptionValue = null,
+    UiNode? TableSortNode = null,
+    string? TableSortColumnKey = null,
+    UiNode? TableRowNode = null,
+    int TableRowIndex = -1);
 
 public sealed class HitTester
 {
@@ -21,6 +25,7 @@ public sealed class HitTester
     private UiNode? _focused;
     private UiNode? _draggingSlider;
     private UiNode? _selectingInput;
+    private UiNode? _hoveredTable;
     private DateTime _lastClickUtc;
     private UiNode? _lastClickNode;
 
@@ -33,6 +38,67 @@ public sealed class HitTester
     public UiNode? PressedNode => _pressed;
     public UiNode? FocusedNode => _focused;
     public UiNode? DraggingSlider => _draggingSlider;
+    public UiNode? HoveredTable => _hoveredTable;
+
+    public static UiNode? HitTestTable(UiNode? node, float x, float y)
+    {
+        if (node is null || !node.Bounds.Contains(x, y))
+            return null;
+
+        var modal = FindTopmostModal(node);
+        if (modal is not null && !ReferenceEquals(node, modal))
+            return HitTestTableRaw(modal, x, y);
+
+        return HitTestTableRaw(node, x, y);
+    }
+
+    private static UiNode? HitTestTableRaw(UiNode? node, float x, float y)
+    {
+        if (node is null || !node.Bounds.Contains(x, y))
+            return null;
+        var childY = node.IsScrollable && !node.IsTable ? y + node.ScrollOffsetY : y;
+        for (int i = node.Children.Count - 1; i >= 0; i--)
+        {
+            var child = node.Children[i];
+            if (child.IsModal) continue;
+            var hit = HitTestTableRaw(child, x, childY);
+            if (hit is not null) return hit;
+        }
+        return node.IsTable && !node.IsDisabled ? node : null;
+    }
+
+    private static (int HeaderCol, int BodyRow) HitTestTableParts(UiNode table, float x, float y)
+    {
+        var pad = table.Style.Padding ?? Thickness.Zero;
+        var innerLeft = table.Bounds.X + pad.Left;
+        var innerTop = table.Bounds.Y + pad.Top;
+        var innerW = MathF.Max(1f, table.Bounds.Width - pad.Horizontal);
+        var headerH = MathF.Max(24f, table.HeaderHeight);
+        var rowH = MathF.Max(20f, table.ItemHeight);
+
+        if (y >= innerTop && y < innerTop + headerH)
+        {
+            var reserve = table.MaxScrollY > 0.5f ? 10f : 0f;
+            var widths = JsonSharp.Core.Markup.TableValueAccessor.ComputeColumnWidths(table.TableColumns, MathF.Max(1f, innerW - reserve));
+            float cx = innerLeft;
+            for (int i = 0; i < widths.Length; i++)
+            {
+                if (x >= cx && x < cx + widths[i])
+                    return (i, -1);
+                cx += widths[i];
+            }
+            return (-1, -1);
+        }
+
+        if (y >= innerTop + headerH && y <= table.Bounds.Bottom - pad.Bottom)
+        {
+            var rowIdx = (int)MathF.Floor((y - (innerTop + headerH) + table.ScrollOffsetY) / rowH);
+            if (rowIdx >= 0 && rowIdx < table.TableItems.Count)
+                return (-1, rowIdx);
+        }
+
+        return (-1, -1);
+    }
 
     public static UiNode? FindOpenDropdown(UiNode? node)
     {
@@ -139,11 +205,36 @@ public sealed class HitTester
             return default;
         }
 
+        // Track Table header / row hover state
+        bool tableDirty = false;
+        var hitTable = HitTestTable(root, x, y);
+        if (_hoveredTable is not null && !ReferenceEquals(_hoveredTable, hitTable))
+        {
+            if (_hoveredTable.HoveredHeaderIndex != -1 || _hoveredTable.HoveredRowIndex != -1)
+            {
+                _hoveredTable.HoveredHeaderIndex = -1;
+                _hoveredTable.HoveredRowIndex = -1;
+                tableDirty = true;
+            }
+            _hoveredTable = null;
+        }
+        if (hitTable is not null)
+        {
+            _hoveredTable = hitTable;
+            var (hCol, bRow) = HitTestTableParts(hitTable, x, y);
+            if (hitTable.HoveredHeaderIndex != hCol || hitTable.HoveredRowIndex != bRow)
+            {
+                hitTable.HoveredHeaderIndex = hCol;
+                hitTable.HoveredRowIndex = bRow;
+                tableDirty = true;
+            }
+        }
+
         var hit = HitTestInteractive(root, x, y);
         if (ReferenceEquals(hit, _hovered))
-            return default;
+            return new PointerUpdateResult(tableDirty, false);
 
-        bool paintDirty = false;
+        bool paintDirty = tableDirty;
         bool layoutDirty = false;
 
         if (_hovered is not null)
@@ -197,6 +288,25 @@ public sealed class HitTester
                 openDropdown.IsDropdownOpen = false;
                 openDropdown.HoveredOptionIndex = -1;
                 return new PointerUpdateResult(true, false);
+            }
+        }
+
+        // Check Table header sort / body row click
+        var tableHit = HitTestTable(root, x, y);
+        if (tableHit is not null)
+        {
+            var (hCol, bRow) = HitTestTableParts(tableHit, x, y);
+            if (hCol >= 0 && hCol < tableHit.TableColumns.Count && tableHit.TableColumns[hCol].Sortable)
+            {
+                return new PointerUpdateResult(true, false,
+                    TableSortNode: tableHit,
+                    TableSortColumnKey: tableHit.TableColumns[hCol].Key);
+            }
+            if (bRow >= 0 && bRow < tableHit.TableItems.Count)
+            {
+                return new PointerUpdateResult(true, false,
+                    TableRowNode: tableHit,
+                    TableRowIndex: bRow);
             }
         }
 

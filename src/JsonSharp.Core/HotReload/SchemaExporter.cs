@@ -158,7 +158,26 @@ public static class SchemaExporter
                 ["bind"] = new JsonObject { ["type"] = "string", ["description"] = "Two-way state binding path for TextInput, Toggle, or Slider." },
                 ["src"] = new JsonObject { ["type"] = "string", ["description"] = "Image file path (relative to Views directory or absolute) for Image widget." },
                 ["fit"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("contain", "cover", "fill"), ["description"] = "Aspect ratio fit mode for Image widget." },
-                ["columns"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "Number of columns for Grid container (auto-collapses to 1 on <640px viewports)." },
+                ["columns"] = new JsonObject
+                {
+                    ["description"] = "Column count (integer) for Grid, or array of column definitions { key, header, width, flex, sortable, align } for Table.",
+                    ["oneOf"] = new JsonArray
+                    {
+                        new JsonObject { ["type"] = "integer", ["minimum"] = 1 },
+                        new JsonObject { ["type"] = "array" }
+                    }
+                },
+                ["items"] = new JsonObject { ["type"] = "string", ["description"] = "Collection expression bound to Table rows (e.g. 'filteredBacklog')." },
+                ["itemHeight"] = new JsonObject { ["type"] = "number", ["minimum"] = 16, ["description"] = "Fixed row height in pixels for VirtualList or Table." },
+                ["rowHeight"] = new JsonObject { ["type"] = "number", ["minimum"] = 16, ["description"] = "Alias for itemHeight on Table." },
+                ["headerHeight"] = new JsonObject { ["type"] = "number", ["minimum"] = 20, ["description"] = "Sticky header height in pixels for Table." },
+                ["overscan"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "Extra rows buffered above and below the VirtualList viewport." },
+                ["rowKey"] = new JsonObject { ["type"] = "string", ["description"] = "Property name identifying each row for Table selection highlight (e.g. 'id')." },
+                ["sortBy"] = new JsonObject { ["type"] = "string", ["description"] = "Active sorted column key (supports {{expression}}) for Table." },
+                ["sortDir"] = new JsonObject { ["type"] = "string", ["description"] = "Sort direction ('asc' or 'desc', supports {{expression}}) for Table." },
+                ["selectedRow"] = new JsonObject { ["type"] = "string", ["description"] = "Selected row key expression (e.g. '{{selectedRowId}}') for Table." },
+                ["onSort"] = new JsonObject { ["type"] = "string", ["description"] = "Action invoked with column key when clicking a sortable Table header." },
+                ["onRowClick"] = new JsonObject { ["type"] = "string", ["description"] = "Action invoked with clicked row item when clicking a Table row." },
                 ["options"] = new JsonObject { ["type"] = "array", ["description"] = "Option strings or { value, label } objects for Select dropdown." },
                 ["min"] = new JsonObject { ["type"] = "number", ["description"] = "Minimum value for Slider." },
                 ["max"] = new JsonObject { ["type"] = "number", ["description"] = "Maximum value for Slider." },
