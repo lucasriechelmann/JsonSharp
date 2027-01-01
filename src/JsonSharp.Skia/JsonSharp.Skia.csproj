@@ -17,6 +17,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
+    <IsTrimmable>true</IsTrimmable>
     <PackageId>JsonSharp.Skia</PackageId>
     <Description>GPU-accelerated SkiaSharp + Silk.NET desktop renderer, hit-tester, animations, shadows, and native input host for JsonSharp.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>

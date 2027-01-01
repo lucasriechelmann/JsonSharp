@@ -176,7 +176,7 @@
                   "type": "Column",
                   "style": { "gap": 2 },
                   "children": [
-                    { "type": "Text", "class": "title", "text": "JsonSharp v0.10" },
+                    { "type": "Text", "class": "title", "text": "JsonSharp v1.0" },
                     { "type": "Text", "class": "subtitle", "text": "Declarative JSONC UI Framework for .NET 11" }
                   ]
                 }

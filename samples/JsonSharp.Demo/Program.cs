@@ -29,8 +29,8 @@ using var session = args.Contains("--compiled", StringComparer.OrdinalIgnoreCase
 using var app = new SkiaApp(session, new SkiaWindowOptions
 {
     Title = args.Contains("--compiled", StringComparer.OrdinalIgnoreCase)
-        ? "JsonSharp v0.10 (Zero-Reflection Compiled $model) — .NET 11 + SkiaSharp"
-        : "JsonSharp v0.10 (Live Hot-Reload) — .NET 11 + SkiaSharp + Silk.NET",
+        ? "JsonSharp v1.0 (Zero-Reflection Compiled $model) — .NET 11 + SkiaSharp"
+        : "JsonSharp v1.0 (Live Hot-Reload) — .NET 11 + SkiaSharp + Silk.NET",
     Width = 1080,
     Height = 740
 })

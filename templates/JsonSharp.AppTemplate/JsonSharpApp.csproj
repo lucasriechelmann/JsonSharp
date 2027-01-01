@@ -5,12 +5,13 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <PublishAot Condition="'$(EnableAot)' == 'true'">true</PublishAot>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="JsonSharp.Core" Version="0.6.0" />
-    <PackageReference Include="JsonSharp.Skia" Version="0.6.0" />
-    <PackageReference Include="JsonSharp.Generators" Version="0.6.0" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="JsonSharp.Core" Version="1.0.0" />
+    <PackageReference Include="JsonSharp.Skia" Version="1.0.0" />
+    <PackageReference Include="JsonSharp.Generators" Version="1.0.0" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

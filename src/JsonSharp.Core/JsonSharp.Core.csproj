@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
     <PackageId>JsonSharp.Core</PackageId>
     <Description>Core JSONC markup parser, Vue/Angular-style bindings, reactive State&lt;T&gt;, keyed tree diffing, Flexbox/Grid/Wrap layout engine, global stylesheets, themes, and hot-reload for JsonSharp.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
