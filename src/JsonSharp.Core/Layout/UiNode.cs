@@ -11,8 +11,11 @@ public sealed class UiNode
     public string? Label { get; set; }
     public string? Placeholder { get; set; }
     public string? Bind { get; set; }
+    public string? Src { get; set; }
+    public string? Fit { get; set; }
     public string? OnClick { get; set; }
     public string? OnSubmit { get; set; }
+    public string? OnClose { get; set; }
     public bool IsChecked { get; set; }
     public float NumericValue { get; set; }
     public float Min { get; set; }
@@ -22,6 +25,7 @@ public sealed class UiNode
     // Zero-reflection delegates populated by Roslyn $model source generator
     public Action? CompiledOnClick { get; set; }
     public Action? CompiledOnSubmit { get; set; }
+    public Action? CompiledOnClose { get; set; }
     public Action<object?>? CompiledBindSetter { get; set; }
 
     public IReadOnlyDictionary<string, object?> Scope { get; set; } = EmptyScope;
@@ -51,6 +55,7 @@ public sealed class UiNode
     public bool IsScrollable => Type.Equals("ScrollView", StringComparison.OrdinalIgnoreCase);
     public bool IsToggle => Type.Equals("Toggle", StringComparison.OrdinalIgnoreCase);
     public bool IsSlider => Type.Equals("Slider", StringComparison.OrdinalIgnoreCase);
+    public bool IsModal => Type.Equals("Modal", StringComparison.OrdinalIgnoreCase);
 
     public bool IsInteractive =>
         !string.IsNullOrEmpty(OnClick) ||

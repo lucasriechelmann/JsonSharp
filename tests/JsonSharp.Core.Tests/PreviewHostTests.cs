@@ -62,8 +62,10 @@ public sealed class PreviewHostTests
 
         Assert.Contains("StatCard", response.LoadedComponents, StringComparer.OrdinalIgnoreCase);
         Assert.Contains("FilterTab", response.LoadedComponents, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("TasksPage", response.LoadedComponents, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("SettingsPage", response.LoadedComponents, StringComparer.OrdinalIgnoreCase);
         Assert.NotNull(response.Tree);
-        Assert.Equal("Column", response.Tree!.Type);
+        Assert.Equal("Row", response.Tree!.Type);
         Assert.True(response.Tree.SourceLine >= 1);
         Assert.NotNull(response.ResolvedMockStateJson);
     }

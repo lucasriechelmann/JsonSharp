@@ -7,7 +7,8 @@ public readonly record struct PointerUpdateResult(
     bool LayoutDirty,
     UiNode? ClickedNode = null,
     UiNode? DraggedSlider = null,
-    float SliderRatio = 0f);
+    float SliderRatio = 0f,
+    UiNode? DismissedModal = null);
 
 public sealed class HitTester
 {
@@ -21,7 +22,32 @@ public sealed class HitTester
     public UiNode? FocusedNode => _focused;
     public UiNode? DraggingSlider => _draggingSlider;
 
+    public static UiNode? FindTopmostModal(UiNode? node)
+    {
+        if (node is null) return null;
+        UiNode? found = node.IsModal ? node : null;
+        foreach (var child in node.Children)
+        {
+            var deeper = FindTopmostModal(child);
+            if (deeper is not null)
+                found = deeper;
+        }
+        return found;
+    }
+
     public static UiNode? HitTestInteractive(UiNode? node, float x, float y)
+    {
+        if (node is null) return null;
+
+        // If a Modal is open, isolate pointer hit-testing to the topmost modal layer
+        var modal = FindTopmostModal(node);
+        if (modal is not null && !ReferenceEquals(node, modal))
+            return HitTestInteractiveRaw(modal, x, y);
+
+        return HitTestInteractiveRaw(node, x, y);
+    }
+
+    private static UiNode? HitTestInteractiveRaw(UiNode? node, float x, float y)
     {
         if (node is null || !node.Bounds.Contains(x, y))
             return null;
@@ -30,7 +56,9 @@ public sealed class HitTester
 
         for (int i = node.Children.Count - 1; i >= 0; i--)
         {
-            var hit = HitTestInteractive(node.Children[i], x, childY);
+            var child = node.Children[i];
+            if (child.IsModal) continue;
+            var hit = HitTestInteractiveRaw(child, x, childY);
             if (hit is not null)
                 return hit;
         }
@@ -137,7 +165,21 @@ public sealed class HitTester
         }
 
         if (hit is null)
+        {
+            // Check if clicking outside a Modal dialog (on its backdrop) to dismiss it
+            var modal = FindTopmostModal(root);
+            if (modal is not null)
+            {
+                bool insideDialog = false;
+                foreach (var child in modal.Children)
+                {
+                    if (child.Bounds.Contains(x, y)) { insideDialog = true; break; }
+                }
+                if (!insideDialog)
+                    return new PointerUpdateResult(true, layoutDirty, DismissedModal: modal);
+            }
             return new PointerUpdateResult(paintDirty, layoutDirty);
+        }
 
         if (hit.IsSlider)
         {

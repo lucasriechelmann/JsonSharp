@@ -42,7 +42,7 @@ public sealed class SkiaApp : IDisposable
     {
         _session = session;
         _options = options ?? new SkiaWindowOptions();
-        _renderer = new SkiaRenderer(_textMeasurer);
+        _renderer = new SkiaRenderer(_textMeasurer) { BaseDirectory = session.BaseDirectory };
         _session.SetTextMeasurer(_textMeasurer);
         _session.Invalidated += () => _forceRepaint = true;
     }
@@ -320,6 +320,12 @@ public sealed class SkiaApp : IDisposable
         if (button != MouseButton.Left) return;
         var res = _hitTester.OnPointerDown(_session.Root, mouse.Position.X, mouse.Position.Y);
         ResetCaretBlink();
+        if (res.DismissedModal is not null)
+        {
+            _session.DispatchCloseModal(res.DismissedModal);
+            _forceRepaint = true;
+            return;
+        }
         if (res.DraggedSlider is not null)
         {
             _session.UpdateSliderValue(res.DraggedSlider, res.SliderRatio);
@@ -462,7 +468,16 @@ public sealed class SkiaApp : IDisposable
         }
 
         if (key == Key.Escape)
+        {
+            var modal = HitTester.FindTopmostModal(_session.Root);
+            if (modal is not null)
+            {
+                _session.DispatchCloseModal(modal);
+                _forceRepaint = true;
+                return;
+            }
             _window?.Close();
+        }
         else if (key == Key.F5)
         {
             _session.MarkTreeDirty();
@@ -495,6 +510,7 @@ public sealed class SkiaApp : IDisposable
         _input = null;
         _gl?.Dispose();
         _gl = null;
+        _renderer.Dispose();
         _textMeasurer.Dispose();
     }
 }

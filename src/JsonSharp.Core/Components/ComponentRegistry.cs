@@ -24,6 +24,8 @@ public sealed class ComponentRegistry
         RegisterBuiltIn("TextInput", "Editable text input with focus ring, caret, placeholder, two-way 'bind', and 'onSubmit'.", false, ["bind", "placeholder", "onSubmit", "style", "hoverStyle", "focusStyle"]);
         RegisterBuiltIn("Toggle", "Animated pill toggle switch bound to a bool or State<bool>.", false, ["bind", "label", "onClick", "style"]);
         RegisterBuiltIn("Slider", "Draggable numeric slider bound to a number or State<int/float/double>.", false, ["bind", "min", "max", "step", "style"]);
+        RegisterBuiltIn("Image", "Renders PNG/JPEG/WebP image from 'src' with fit ('contain', 'cover', 'fill').", false, ["src", "fit", "style"]);
+        RegisterBuiltIn("Modal", "Full-viewport dim backdrop overlay that centers its child dialog on top of all content.", true, ["if", "onClose", "style"]);
         RegisterBuiltIn("ScrollView", "Vertically scrollable container with clipping and scrollbar.", true, ["style"]);
         RegisterBuiltIn("Spacer", "Flexible empty space that expands (flex: 1 by default) inside Row or Column.", false, ["style"]);
         RegisterBuiltIn("Slot", "Placeholder inside reusable components where caller children are projected.", false, []);

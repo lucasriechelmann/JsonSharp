@@ -1,5 +1,7 @@
 {
   // Sample mock state auto-loaded by VS Code & Visual Studio JsonSharp Visualizers
+  "activePage": "tasks",
+  "showAboutModal": false,
   "newTaskText": "",
   "filter": "all",
   "isDarkMode": true,
@@ -12,8 +14,8 @@
   "visibleTasks": [
     { "id": 1, "title": "Design JSONC markup parser & style primitives", "tag": "Core", "done": true },
     { "id": 2, "title": "Build 2-pass Flexbox-lite layout engine", "tag": "Layout", "done": true },
-    { "id": 3, "title": "Add Design Tokens, Light/Dark Toggle & smooth transitions", "tag": "v0.3", "done": true },
-    { "id": 4, "title": "Preview Dark/Light mode live in VS Code & Visual Studio!", "tag": "IDE", "done": false },
-    { "id": 5, "title": "Compile zero-reflection typed $model views with Roslyn", "tag": "AOT", "done": false }
+    { "id": 3, "title": "Add Global styles.json, Themes & Typed $model", "tag": "v0.3", "done": true },
+    { "id": 4, "title": "Add Image widget, Modal overlay & Multi-Page Sidebar", "tag": "v0.4", "done": false },
+    { "id": 5, "title": "Edit properties visually right inside VS Code Visualizer!", "tag": "IDE", "done": false }
   ]
 }

@@ -14,6 +14,8 @@ const BUILTIN_WIDGETS = [
   { name: 'TextInput', doc: 'Editable text input with focus ring, caret, placeholder, two-way bind, and onSubmit.' },
   { name: 'Toggle', doc: 'Animated pill toggle switch bound to a bool or State<bool>.' },
   { name: 'Slider', doc: 'Draggable numeric slider bound to a number or State<int/float/double>.' },
+  { name: 'Image', doc: 'Renders PNG/JPEG/WebP image from src with contain/cover/fill fit modes.' },
+  { name: 'Modal', doc: 'Full-viewport dim backdrop overlay that centers its dialog child on top of all content.' },
   { name: 'ScrollView', doc: 'Vertically scrollable container with clipping and scrollbar.' },
   { name: 'Spacer', doc: 'Flexible empty space (flex: 1 by default) inside Row or Column.' },
   { name: 'Slot', doc: 'Child projection slot inside reusable custom components.' }
@@ -66,11 +68,14 @@ const ELEMENT_PROPERTIES = [
   { name: 'label', snippet: '"label": "${1:Click me}"', doc: 'Button or Toggle label.' },
   { name: 'placeholder', snippet: '"placeholder": "${1:Type here...}"', doc: 'TextInput placeholder hint.' },
   { name: 'bind', snippet: '"bind": "${1:propertyName}"', doc: 'Two-way state binding for TextInput, Toggle, or Slider.' },
+  { name: 'src', snippet: '"src": "${1:Assets/logo.png}"', doc: 'Image file path (relative to Views/ or absolute) for Image widget.' },
+  { name: 'fit', snippet: '"fit": "${1|contain,cover,fill|}"', doc: 'Aspect-ratio fit mode for Image widget.' },
   { name: 'min', snippet: '"min": ${1:0}', doc: 'Minimum value for Slider.' },
   { name: 'max', snippet: '"max": ${1:100}', doc: 'Maximum value for Slider.' },
   { name: 'step', snippet: '"step": ${1:1}', doc: 'Step increment for Slider.' },
   { name: 'onClick', snippet: '"onClick": "${1:MethodName}"', doc: 'Click action on $model (e.g. "Increment" or "DeleteTask(task.id)").' },
   { name: 'onSubmit', snippet: '"onSubmit": "${1:Submit}"', doc: 'Enter-key submit action for TextInput.' },
+  { name: 'onClose', snippet: '"onClose": "${1:CloseModal}"', doc: 'Action invoked when clicking Modal backdrop or pressing Escape.' },
   { name: 'style', snippet: '"style": {\n\t$0\n}', doc: 'Base style object.' },
   { name: 'hoverStyle', snippet: '"hoverStyle": {\n\t"background": "@surfaceHover"\n}', doc: 'Style overlay while hovered.' },
   { name: 'pressedStyle', snippet: '"pressedStyle": {\n\t"background": "@surfacePressed"\n}', doc: 'Style overlay while pressed.' },
@@ -393,7 +398,14 @@ function loadSiblingComponents(filePath) {
   if (!filePath) return result;
 
   const dir = path.dirname(filePath);
-  const dirs = [path.join(dir, 'Components'), dir];
+  const parent = path.dirname(dir);
+  const dirs = [
+    path.join(dir, 'Components'),
+    path.join(dir, 'Pages'),
+    path.join(parent, 'Components'),
+    path.join(parent, 'Pages'),
+    dir
+  ];
 
   for (const d of dirs) {
     if (!fs.existsSync(d)) continue;

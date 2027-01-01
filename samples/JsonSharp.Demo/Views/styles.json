@@ -125,5 +125,53 @@
     "fontSize": 12,
     "color": "@muted",
     "fontWeight": "medium"
+  },
+
+  "sidebar": {
+    "style": {
+      "width": 215,
+      "padding": 18,
+      "gap": 10,
+      "background": "@surface",
+      "borderColor": "@border",
+      "borderWidth": 1,
+      "align": "stretch",
+      "transition": { "background": 200 }
+    }
+  },
+
+  "nav-item": {
+    "extends": "btn",
+    "style": {
+      "background": "transparent",
+      "color": "@muted",
+      "padding": [10, 14],
+      "textAlign": "left",
+      "fontSize": 14,
+      "borderRadius": 8
+    },
+    "hoverStyle": { "background": "@surfaceAlt", "color": "@text" }
+  },
+
+  "nav-item-active": {
+    "extends": "nav-item",
+    "style": {
+      "background": "@accent",
+      "color": "@accentText",
+      "fontWeight": "bold"
+    },
+    "hoverStyle": { "background": "@accentHover", "color": "@accentText" }
+  },
+
+  "modal-dialog": {
+    "extends": "card",
+    "style": {
+      "width": 440,
+      "padding": 24,
+      "gap": 14,
+      "borderRadius": 16,
+      "align": "stretch",
+      "shadow": "0 14 36 #00000088"
+    }
   }
 }

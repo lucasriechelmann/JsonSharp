@@ -15,8 +15,11 @@ public sealed record ElementTemplate
     public string? Label { get; init; }
     public string? Placeholder { get; init; }
     public string? Bind { get; init; }
+    public string? Src { get; init; }
+    public string? Fit { get; init; }
     public string? OnClick { get; init; }
     public string? OnSubmit { get; init; }
+    public string? OnClose { get; init; }
     public float? Min { get; init; }
     public float? Max { get; init; }
     public float? Step { get; init; }

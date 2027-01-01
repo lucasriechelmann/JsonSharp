@@ -36,6 +36,7 @@ public sealed class UiSession : IDisposable
     public object? State { get; }
     public UiTheme Theme { get; private set; }
     public StyleSheet StyleSheet { get; private set; }
+    public string? BaseDirectory { get; }
     public ComponentRegistry Components => _registry;
     public UiNode? Root => _root;
     public string? LastError => _lastError;
@@ -52,13 +53,15 @@ public sealed class UiSession : IDisposable
         string? componentsDirectory = null,
         UiTheme? theme = null,
         CompiledViewBuilder? compiledBuilder = null,
-        StyleSheet? styleSheet = null)
+        StyleSheet? styleSheet = null,
+        string? baseDirectory = null)
     {
         _template = initialTemplate;
         _compiledBuilder = compiledBuilder;
         State = state;
         Theme = theme ?? UiTheme.CreateDefault();
         StyleSheet = styleSheet ?? new StyleSheet();
+        BaseDirectory = baseDirectory;
         _registry = registry ?? new ComponentRegistry();
         _reconciler = new TreeReconciler(_registry);
         _layoutEngine = new LayoutEngine(textMeasurer);
@@ -80,7 +83,8 @@ public sealed class UiSession : IDisposable
         ComponentRegistry? registry = null,
         UiTheme? theme = null,
         ITextMeasurer? textMeasurer = null,
-        StyleSheet? styleSheet = null)
+        StyleSheet? styleSheet = null,
+        string? baseDirectory = null)
     {
         return new UiSession(
             new ElementTemplate { Type = "Box" },
@@ -89,7 +93,8 @@ public sealed class UiSession : IDisposable
             textMeasurer,
             theme: theme,
             compiledBuilder: compiledBuilder,
-            styleSheet: styleSheet);
+            styleSheet: styleSheet,
+            baseDirectory: baseDirectory);
     }
 
     public static UiSession FromFile(
@@ -107,6 +112,7 @@ public sealed class UiSession : IDisposable
         var fullPath = Path.GetFullPath(filePath);
         var viewDir = Path.GetDirectoryName(fullPath);
         var componentsDir = !string.IsNullOrEmpty(viewDir) ? Path.Combine(viewDir, "Components") : null;
+        var pagesDir = !string.IsNullOrEmpty(viewDir) ? Path.Combine(viewDir, "Pages") : null;
         var themeFile = !string.IsNullOrEmpty(viewDir) ? Path.Combine(viewDir, "theme.json") : null;
 
         theme ??= (themeFile is not null && File.Exists(themeFile)
@@ -121,6 +127,8 @@ public sealed class UiSession : IDisposable
 
             if (componentsDir is not null && Directory.Exists(componentsDir))
                 registry.LoadComponentsFromDirectory(componentsDir);
+            if (pagesDir is not null && Directory.Exists(pagesDir))
+                registry.LoadComponentsFromDirectory(pagesDir);
 
             template = JsonMarkupParser.ParseFile(fullPath);
         }
@@ -145,7 +153,8 @@ public sealed class UiSession : IDisposable
             enableHotReload ? fullPath : null,
             componentsDir,
             theme,
-            styleSheet: styleSheet);
+            styleSheet: styleSheet,
+            baseDirectory: viewDir);
 
         if (initialError is not null)
             session._lastError = initialError;
@@ -479,6 +488,40 @@ public sealed class UiSession : IDisposable
         catch (Exception ex)
         {
             SetError($"Submit action '{inputNode.OnSubmit}' failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public bool DispatchCloseModal(UiNode modalNode)
+    {
+        if (modalNode.CompiledOnClose is not null)
+        {
+            try
+            {
+                modalNode.CompiledOnClose();
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled modal close failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(modalNode.OnClose))
+            return false;
+
+        try
+        {
+            var invoked = ExpressionEvaluator.InvokeAction(modalNode.OnClose, State, modalNode.Scope);
+            if (invoked)
+                MarkTreeDirty();
+            return invoked;
+        }
+        catch (Exception ex)
+        {
+            SetError($"Modal close action '{modalNode.OnClose}' failed: {ex.Message}");
             return false;
         }
     }

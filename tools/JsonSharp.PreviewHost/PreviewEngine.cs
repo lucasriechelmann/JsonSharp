@@ -42,6 +42,8 @@ public sealed record PreviewNodeDto
     public string? Color { get; init; }
     public float? FontSize { get; init; }
     public float? BorderRadius { get; init; }
+    public float? Gap { get; init; }
+    public string? Src { get; init; }
     public List<PreviewNodeDto> Children { get; init; } = [];
 }
 
@@ -56,6 +58,7 @@ public sealed record PreviewResponse
     public PreviewNodeDto? Tree { get; init; }
     public string? ResolvedMockStateJson { get; init; }
     public string[] LoadedComponents { get; init; } = [];
+    public string[] AvailableClasses { get; init; } = [];
     public double RenderTimeMs { get; init; }
 }
 
@@ -84,6 +87,7 @@ public sealed class PreviewEngine : IDisposable
         var scale = Math.Clamp(request.Scale <= 0 ? 1f : request.Scale, 0.5f, 3f);
 
         var loadedComponents = new List<string>();
+        var styleSheet = StyleSheet.Empty;
         string? resolvedMockJson = request.MockStateJson;
 
         try
@@ -91,8 +95,19 @@ public sealed class PreviewEngine : IDisposable
             var registry = new ComponentRegistry();
             LoadSiblingComponents(request.FilePath, registry, loadedComponents);
 
+            if (!string.IsNullOrWhiteSpace(request.FilePath))
+            {
+                var baseDir = Path.GetDirectoryName(Path.GetFullPath(request.FilePath));
+                // If previewing a file inside Views/Components or Views/Pages, resolve Assets relative to Views/
+                var dirName = Path.GetFileName(baseDir ?? string.Empty);
+                if (dirName.Equals("Components", StringComparison.OrdinalIgnoreCase) ||
+                    dirName.Equals("Pages", StringComparison.OrdinalIgnoreCase))
+                    baseDir = Path.GetDirectoryName(baseDir);
+                _renderer.BaseDirectory = baseDir;
+            }
+
             var theme = LoadSiblingTheme(request.FilePath, request.ThemePalette);
-            var styleSheet = LoadSiblingStyleSheet(request.FilePath);
+            styleSheet = LoadSiblingStyleSheet(request.FilePath);
 
             // Resolve mock state: explicit request JSON > sibling *.preview.json > empty dict
             if (string.IsNullOrWhiteSpace(resolvedMockJson))
@@ -124,6 +139,7 @@ public sealed class PreviewEngine : IDisposable
                 Tree = SerializeNode(reconciled.Root),
                 ResolvedMockStateJson = resolvedMockJson,
                 LoadedComponents = [.. loadedComponents],
+                AvailableClasses = [.. styleSheet.ClassNames.OrderBy(c => c, StringComparer.OrdinalIgnoreCase)],
                 RenderTimeMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2)
             };
         }
@@ -139,6 +155,7 @@ public sealed class PreviewEngine : IDisposable
                 Height = height,
                 ResolvedMockStateJson = resolvedMockJson,
                 LoadedComponents = [.. loadedComponents],
+                AvailableClasses = [.. styleSheet.ClassNames.OrderBy(c => c, StringComparer.OrdinalIgnoreCase)],
                 RenderTimeMs = Math.Round(sw.Elapsed.TotalMilliseconds, 2)
             };
         }
@@ -217,11 +234,18 @@ public sealed class PreviewEngine : IDisposable
         if (string.IsNullOrEmpty(dir))
             return;
 
-        var dirsToCheck = new[]
+        var parent = Path.GetDirectoryName(dir);
+        var dirsToCheck = new List<string>
         {
             Path.Combine(dir, "Components"),
-            dir // if editing a component inside Views/Components/, also load sibling components
+            Path.Combine(dir, "Pages"),
+            dir
         };
+        if (!string.IsNullOrEmpty(parent))
+        {
+            dirsToCheck.Add(Path.Combine(parent, "Components"));
+            dirsToCheck.Add(Path.Combine(parent, "Pages"));
+        }
 
         foreach (var compDir in dirsToCheck.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -325,6 +349,8 @@ public sealed class PreviewEngine : IDisposable
             Color = FormatColor(style.Color),
             FontSize = style.FontSize,
             BorderRadius = style.BorderRadius,
+            Gap = style.Gap,
+            Src = node.Src,
             Children = node.Children.Select(SerializeNode).ToList()
         };
     }
@@ -332,7 +358,11 @@ public sealed class PreviewEngine : IDisposable
     private static string? FormatColor(UiColor? c) =>
         c.HasValue ? $"#{c.Value.R:X2}{c.Value.G:X2}{c.Value.B:X2}{(c.Value.A < 255 ? c.Value.A.ToString("X2") : "")}" : null;
 
-    public void Dispose() => _textMeasurer.Dispose();
+    public void Dispose()
+    {
+        _renderer.Dispose();
+        _textMeasurer.Dispose();
+    }
 }
 
 public static class PreviewJsonProtocol

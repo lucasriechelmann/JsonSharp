@@ -112,12 +112,23 @@
   .node-line { margin-left: auto; color: #6c7086; font-size: 10px; }
 
   .props-pane {
-    height: 220px; overflow: auto; border-top: 1px solid var(--border);
+    height: 295px; overflow: auto; border-top: 1px solid var(--border);
     padding: 8px 10px; font-size: 11.5px;
   }
-  .prop-grid { display: grid; grid-template-columns: 88px 1fr; gap: 4px 8px; }
-  .prop-k { color: var(--muted); }
-  .prop-v { font-family: ui-monospace, Menlo, monospace; color: var(--text); word-break: break-all; }
+  .prop-grid { display: grid; grid-template-columns: 78px 1fr; gap: 5px 8px; align-items: center; }
+  .prop-k { color: var(--muted); font-size: 11px; }
+  .prop-v { font-family: ui-monospace, Menlo, monospace; color: var(--text); word-break: break-all; font-size: 11px; }
+  .prop-input {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 3px 6px; font-size: 11.5px; font-family: ui-monospace, Menlo, monospace;
+  }
+  .prop-input:focus { outline: none; border-color: var(--accent); }
+  .color-row { display: flex; gap: 4px; align-items: center; }
+  .color-swatch {
+    width: 24px; height: 22px; padding: 0; border: 1px solid var(--border);
+    border-radius: 4px; background: transparent; cursor: pointer; flex-shrink: 0;
+  }
   .jump-btn {
     margin-top: 8px; width: 100%; padding: 5px 8px; border-radius: 6px;
     border: 1px solid var(--accent); background: rgba(137, 180, 250, 0.14);
@@ -184,10 +195,11 @@
         <span id="nodeCount">0</span>
       </div>
       <div class="tree-pane" id="treePane"></div>
-      <div class="section-hdr"><span>Selected Widget</span></div>
+      <div class="section-hdr"><span>Visual Property Editor</span></div>
       <div class="props-pane" id="propsPane">
-        <div style="color:#6c7086;">Click any widget in the preview or node tree to inspect bounds & jump to its JSON line.</div>
+        <div style="color:#6c7086;">Click any widget in the preview or node tree to inspect & edit properties live into .jui.json.</div>
       </div>
+      <datalist id="classDatalist"></datalist>
     </div>
   </div>
 
@@ -230,6 +242,7 @@
   const treePane = document.getElementById('treePane');
   const nodeCount = document.getElementById('nodeCount');
   const propsPane = document.getElementById('propsPane');
+  const classDatalist = document.getElementById('classDatalist');
   const mockDrawer = document.getElementById('mockDrawer');
   const mockTextarea = document.getElementById('mockTextarea');
   const applyMockBtn = document.getElementById('applyMockBtn');
@@ -348,27 +361,92 @@
 
     const b = node.bounds;
     const p = node.padding;
-    const entries = [
-      ['Type', node.type],
-      ['Bounds', `x:${b.x}, y:${b.y}, ${b.width}×${b.height}`],
-      ['Padding', `${p.left}, ${p.top}, ${p.right}, ${p.bottom}`],
-      node.sourceLine ? ['Source', `Line ${node.sourceLine}`] : null,
-      node.text ? ['Text', node.text] : null,
-      node.label ? ['Label', node.label] : null,
-      node.bind ? ['Bind', node.bind] : null,
-      node.onClick ? ['OnClick', node.onClick] : null,
-      node.background ? ['Background', node.background] : null,
-      node.color ? ['Color', node.color] : null,
-      node.fontSize ? ['FontSize', `${node.fontSize}px`] : null,
-      node.borderRadius ? ['Radius', `${node.borderRadius}px`] : null
-    ].filter(Boolean);
-
+    const canEdit = Boolean(node.sourceLine);
     const grid = document.createElement('div');
     grid.className = 'prop-grid';
-    for (const [k, v] of entries) {
-      const kd = document.createElement('div'); kd.className = 'prop-k'; kd.textContent = k;
-      const vd = document.createElement('div'); vd.className = 'prop-v'; vd.textContent = String(v);
-      grid.appendChild(kd); grid.appendChild(vd);
+
+    function addReadOnly(label, val) {
+      const k = document.createElement('div'); k.className = 'prop-k'; k.textContent = label;
+      const v = document.createElement('div'); v.className = 'prop-v'; v.textContent = String(val);
+      grid.appendChild(k); grid.appendChild(v);
+    }
+
+    function sendEdit(propGroup, key, value, valueType) {
+      if (!node.sourceLine) return;
+      vscode.postMessage({
+        type: 'editNodeProperty',
+        sourceLine: node.sourceLine,
+        propGroup,
+        key,
+        value,
+        valueType
+      });
+    }
+
+    function addTextEditor(label, propGroup, key, initialVal, listId) {
+      const k = document.createElement('div'); k.className = 'prop-k'; k.textContent = label;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'prop-input';
+      inp.value = initialVal ?? '';
+      if (listId) inp.setAttribute('list', listId);
+      inp.addEventListener('change', () => sendEdit(propGroup, key, inp.value, 'string'));
+      grid.appendChild(k); grid.appendChild(inp);
+    }
+
+    function addNumberEditor(label, key, initialVal) {
+      const k = document.createElement('div'); k.className = 'prop-k'; k.textContent = label;
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.className = 'prop-input';
+      inp.value = initialVal !== undefined && initialVal !== null ? String(initialVal) : '';
+      inp.placeholder = 'auto';
+      inp.addEventListener('change', () => {
+        if (inp.value !== '') sendEdit('style', key, Number(inp.value), 'number');
+      });
+      grid.appendChild(k); grid.appendChild(inp);
+    }
+
+    function addColorEditor(label, key, initialHex) {
+      const k = document.createElement('div'); k.className = 'prop-k'; k.textContent = label;
+      const row = document.createElement('div'); row.className = 'color-row';
+      const swatch = document.createElement('input');
+      swatch.type = 'color';
+      swatch.className = 'color-swatch';
+      const safeHex = (initialHex && /^#[0-9a-fA-F]{6}/.test(initialHex)) ? initialHex.slice(0, 7) : '#1E1E2E';
+      swatch.value = safeHex;
+      const txt = document.createElement('input');
+      txt.type = 'text';
+      txt.className = 'prop-input';
+      txt.value = initialHex ?? '';
+      txt.placeholder = '#hex or @token';
+      swatch.addEventListener('input', () => {
+        txt.value = swatch.value.toUpperCase();
+        sendEdit('style', key, txt.value, 'string');
+      });
+      txt.addEventListener('change', () => {
+        if (/^#[0-9a-fA-F]{6}/.test(txt.value)) swatch.value = txt.value.slice(0, 7);
+        sendEdit('style', key, txt.value, 'string');
+      });
+      row.appendChild(swatch);
+      row.appendChild(txt);
+      grid.appendChild(k); grid.appendChild(row);
+    }
+
+    addReadOnly('Type', `${node.type}${node.sourceLine ? ' (L' + node.sourceLine + ')' : ''}`);
+    addReadOnly('Bounds', `${b.width}×${b.height} @ (${b.x}, ${b.y})`);
+
+    if (canEdit) {
+      if (node.type === 'Text') addTextEditor('Text', 'root', 'text', node.text);
+      if (node.type === 'Button' || node.type === 'Toggle') addTextEditor('Label', 'root', 'label', node.label);
+      if (node.type === 'Image') addTextEditor('Src', 'root', 'src', node.src);
+      addTextEditor('Class', 'root', 'class', '', 'classDatalist');
+      addColorEditor('Background', 'background', node.background);
+      addColorEditor('Color', 'color', node.color);
+      addNumberEditor('Padding', 'padding', p.top === p.left && p.top === p.right ? p.top : p.top);
+      addNumberEditor('Gap', 'gap', node.gap);
+      addNumberEditor('Radius', 'borderRadius', node.borderRadius);
+      addNumberEditor('FontSize', 'fontSize', node.fontSize);
     }
 
     propsPane.innerHTML = '';
@@ -474,6 +552,15 @@
 
     if (r.loadedComponents) {
       compBadge.textContent = `${r.loadedComponents.length} component${r.loadedComponents.length === 1 ? '' : 's'}`;
+    }
+
+    if (Array.isArray(r.availableClasses)) {
+      classDatalist.innerHTML = '';
+      for (const cls of r.availableClasses) {
+        const opt = document.createElement('option');
+        opt.value = cls;
+        classDatalist.appendChild(opt);
+      }
     }
 
     if (!mockEditedByUser && r.resolvedMockStateJson && !mockTextarea.value) {

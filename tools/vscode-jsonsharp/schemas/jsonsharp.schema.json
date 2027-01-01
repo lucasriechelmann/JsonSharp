@@ -29,6 +29,8 @@
             "TextInput",
             "Toggle",
             "Slider",
+            "Image",
+            "Modal",
             "ScrollView",
             "Spacer",
             "Slot"
@@ -82,6 +84,19 @@
           "type": "string",
           "description": "Two-way state binding path for TextInput, Toggle, or Slider."
         },
+        "src": {
+          "type": "string",
+          "description": "Image file path (relative to Views directory or absolute) for Image widget."
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "contain",
+            "cover",
+            "fill"
+          ],
+          "description": "Aspect ratio fit mode for Image widget."
+        },
         "min": {
           "type": "number",
           "description": "Minimum value for Slider."
@@ -101,6 +116,10 @@
         "onSubmit": {
           "type": "string",
           "description": "Method name or call expression invoked when pressing Enter in a TextInput."
+        },
+        "onClose": {
+          "type": "string",
+          "description": "Action invoked when clicking Modal backdrop or pressing Escape."
         },
         "style": {
           "$ref": "#/$defs/style"

@@ -1,0 +1,182 @@
+{
+  "$schema": "../jsonsharp.schema.json",
+  // Tasks Page (auto-loaded from Views/Pages/TasksPage.jui.json)
+  "type": "Column",
+  "style": { "flex": 1, "gap": 16, "align": "stretch" },
+  "children": [
+    // Header
+    {
+      "type": "Row",
+      "class": "card",
+      "style": {
+        "align": "center",
+        "justify": "space-between",
+        "padding": [14, 20],
+        "borderRadius": "{{cardRadius}}"
+      },
+      "children": [
+        {
+          "type": "Column",
+          "style": { "gap": 3 },
+          "children": [
+            { "type": "Text", "class": "title", "text": "Tasks Board" },
+            { "type": "Text", "class": "subtitle", "text": "Reactive keyed list, dynamic classes, animated progress & ScrollView" }
+          ]
+        },
+        {
+          "type": "Button",
+          "class": "btn-danger",
+          "if": "completedCount > 0",
+          "label": "Clear Done ({{completedCount}})",
+          "onClick": "ClearCompleted"
+        }
+      ]
+    },
+
+    // Reusable StatCard Components Row + Animated Slot Progress Bar
+    {
+      "type": "Row",
+      "style": { "gap": 12, "align": "stretch" },
+      "children": [
+        { "type": "StatCard", "title": "Total Tasks", "value": "{{totalCount}}", "accent": "@accent" },
+        { "type": "StatCard", "title": "Remaining", "value": "{{activeCount}}", "accent": "@warning" },
+        {
+          "type": "StatCard",
+          "title": "Completed",
+          "value": "{{completedCount}} ({{progressPercent}}%)",
+          "accent": "@success",
+          "children": [
+            {
+              "type": "Box",
+              "style": {
+                "width": "100%",
+                "height": 6,
+                "margin": [0, 6, 0, 0],
+                "background": "@surfaceAlt",
+                "borderRadius": 3
+              },
+              "children": [
+                {
+                  "type": "Box",
+                  "id": "progress-fill",
+                  "style": {
+                    "width": "{{progressPercent}}%",
+                    "height": 6,
+                    "background": "@success",
+                    "borderRadius": 3,
+                    "transition": { "width": 240 }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    // New Task TextInput + Add Button
+    {
+      "type": "Row",
+      "style": { "gap": 10, "align": "center" },
+      "children": [
+        {
+          "type": "TextInput",
+          "id": "new-task-input",
+          "class": "input",
+          "bind": "newTaskText",
+          "placeholder": "Type a new task and press Enter...",
+          "onSubmit": "AddTask",
+          "style": { "flex": 1 }
+        },
+        {
+          "type": "Button",
+          "class": "btn-primary",
+          "label": "+ Add Task",
+          "onClick": "AddTask"
+        }
+      ]
+    },
+
+    // Filter Tabs Row
+    {
+      "type": "Row",
+      "style": { "gap": 8, "align": "center" },
+      "children": [
+        { "type": "FilterTab", "label": "All ({{totalCount}})", "active": "{{filter == 'all'}}", "onClick": "SetFilter('all')" },
+        { "type": "FilterTab", "label": "Active ({{activeCount}})", "active": "{{filter == 'active'}}", "onClick": "SetFilter('active')" },
+        { "type": "FilterTab", "label": "Done ({{completedCount}})", "active": "{{filter == 'done'}}", "onClick": "SetFilter('done')" }
+      ]
+    },
+
+    // Scrollable Task List
+    {
+      "type": "ScrollView",
+      "id": "task-scroll",
+      "class": "card",
+      "style": {
+        "flex": 1,
+        "padding": 14,
+        "gap": 8,
+        "borderRadius": "{{cardRadius}}"
+      },
+      "children": [
+        {
+          "type": "Text",
+          "if": "visibleCount == 0",
+          "text": "No tasks match this filter. Add one above!",
+          "style": { "fontSize": 14, "color": "@subtle", "padding": 12 }
+        },
+        {
+          "type": "Row",
+          "class": "task-row",
+          "for": "task in visibleTasks",
+          "key": "{{task.id}}",
+          "style": {
+            "borderColor": "{{task.done ? '@borderDone' : '@border'}}",
+            "opacity": "{{task.done ? 0.72 : 1}}"
+          },
+          "children": [
+            {
+              "type": "Button",
+              "class": "btn-icon",
+              "label": "{{task.done ? '✓' : ' '}}",
+              "onClick": "ToggleTask(task.id)",
+              "style": {
+                "fontSize": 14,
+                "background": "{{task.done ? '@success' : '@surfaceAlt'}}",
+                "color": "{{task.done ? '@accentText' : '@text'}}"
+              }
+            },
+            {
+              "type": "Text",
+              "text": "{{task.title}}",
+              "style": {
+                "flex": 1,
+                "fontSize": 15,
+                "color": "{{task.done ? '@subtle' : '@text'}}"
+              }
+            },
+            {
+              "type": "Box",
+              "class": "tag-pill",
+              "children": [
+                {
+                  "type": "Text",
+                  "text": "{{task.tag}}",
+                  "style": { "fontSize": 11, "color": "@muted", "fontWeight": "medium" }
+                }
+              ]
+            },
+            {
+              "type": "Button",
+              "class": "btn-icon btn-danger",
+              "label": "×",
+              "onClick": "DeleteTask(task.id)",
+              "style": { "fontSize": 16 }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

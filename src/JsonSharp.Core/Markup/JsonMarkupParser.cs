@@ -56,8 +56,11 @@ public static class JsonMarkupParser
         string? label = null;
         string? placeholder = null;
         string? bind = null;
+        string? src = null;
+        string? fit = null;
         string? onClick = null;
         string? onSubmit = null;
+        string? onClose = null;
         float? min = null;
         float? max = null;
         float? step = null;
@@ -114,6 +117,12 @@ public static class JsonMarkupParser
                 case "bind":
                     bind = ExpectString(prop.Value, propPath);
                     break;
+                case "src":
+                    src = ExpectString(prop.Value, propPath);
+                    break;
+                case "fit":
+                    fit = ExpectString(prop.Value, propPath);
+                    break;
                 case "min":
                     min = ParseFloat(prop.Value, propPath);
                     break;
@@ -128,6 +137,9 @@ public static class JsonMarkupParser
                     break;
                 case "onsubmit":
                     onSubmit = ExpectString(prop.Value, propPath);
+                    break;
+                case "onclose":
+                    onClose = ExpectString(prop.Value, propPath);
                     break;
                 case "style":
                     (style, dynamicStyle) = ParseStyleWithDynamic(prop.Value, propPath);
@@ -177,8 +189,11 @@ public static class JsonMarkupParser
             Label = label,
             Placeholder = placeholder,
             Bind = bind,
+            Src = src,
+            Fit = fit,
             OnClick = onClick,
             OnSubmit = onSubmit,
+            OnClose = onClose,
             Min = min,
             Max = max,
             Step = step,

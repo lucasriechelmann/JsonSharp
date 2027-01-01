@@ -1,0 +1,88 @@
+{
+  "$schema": "../jsonsharp.schema.json",
+  // Settings Page (auto-loaded from Views/Pages/SettingsPage.jui.json)
+  "type": "Column",
+  "style": { "flex": 1, "gap": 16, "align": "stretch" },
+  "children": [
+    {
+      "type": "Column",
+      "class": "card",
+      "style": { "padding": [16, 20], "gap": 4, "borderRadius": "{{cardRadius}}" },
+      "children": [
+        { "type": "Text", "class": "title", "text": "Appearance & Settings" },
+        { "type": "Text", "class": "subtitle", "text": "Changes apply live across all pages via @theme tokens and reactive State<T>" }
+      ]
+    },
+    {
+      "type": "Column",
+      "class": "card",
+      "style": { "padding": 20, "gap": 18, "borderRadius": "{{cardRadius}}", "align": "stretch" },
+      "children": [
+        {
+          "type": "Row",
+          "style": { "align": "center", "justify": "space-between" },
+          "children": [
+            {
+              "type": "Column",
+              "style": { "gap": 3 },
+              "children": [
+                { "type": "Text", "text": "Color Theme", "style": { "fontSize": 15, "fontWeight": "semibold", "color": "@text" } },
+                { "type": "Text", "class": "subtitle", "text": "Switch between Catppuccin Mocha (Dark) and Latte (Light)" }
+              ]
+            },
+            {
+              "type": "Toggle",
+              "id": "settings-theme-toggle",
+              "bind": "isDarkMode",
+              "label": "{{isDarkMode ? 'Dark Mode' : 'Light Mode'}}",
+              "style": { "background": "@accent", "borderColor": "@surfaceAlt", "color": "@text", "fontSize": 13 }
+            }
+          ]
+        },
+        {
+          "type": "Row",
+          "style": { "align": "center", "justify": "space-between" },
+          "children": [
+            {
+              "type": "Column",
+              "style": { "gap": 3 },
+              "children": [
+                { "type": "Text", "text": "Card Corner Radius", "style": { "fontSize": 15, "fontWeight": "semibold", "color": "@text" } },
+                { "type": "Text", "class": "subtitle", "text": "Current value: {{cardRadius}}px" }
+              ]
+            },
+            {
+              "type": "Slider",
+              "id": "settings-radius-slider",
+              "bind": "cardRadius",
+              "min": 4,
+              "max": 24,
+              "step": 1,
+              "style": { "width": 180, "background": "@accent", "borderColor": "@surfaceAlt" }
+            }
+          ]
+        },
+        {
+          "type": "Row",
+          "style": { "align": "center", "justify": "space-between" },
+          "children": [
+            {
+              "type": "Column",
+              "style": { "gap": 3 },
+              "children": [
+                { "type": "Text", "text": "Reset Demo Data", "style": { "fontSize": 15, "fontWeight": "semibold", "color": "@text" } },
+                { "type": "Text", "class": "subtitle", "text": "Restore default sample tasks and preferences" }
+              ]
+            },
+            {
+              "type": "Button",
+              "class": "btn-danger",
+              "label": "Reset Defaults",
+              "onClick": "ResetDefaults"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,12 +1,16 @@
+using System.Collections.Concurrent;
 using JsonSharp.Core.Layout;
 using JsonSharp.Core.Styling;
 using SkiaSharp;
 
 namespace JsonSharp.Skia;
 
-public sealed class SkiaRenderer
+public sealed class SkiaRenderer : IDisposable
 {
     private readonly SkiaTextMeasurer _textMeasurer;
+    private readonly ConcurrentDictionary<string, SKImage?> _imageCache = new(StringComparer.OrdinalIgnoreCase);
+
+    public string? BaseDirectory { get; set; }
 
     public SkiaRenderer(SkiaTextMeasurer textMeasurer)
     {
@@ -19,7 +23,11 @@ public sealed class SkiaRenderer
 
         if (root is not null)
         {
-            RenderNode(canvas, root, parentOpacity: 1f, caretVisible);
+            var deferredModals = new List<UiNode>();
+            RenderNode(canvas, root, parentOpacity: 1f, caretVisible, deferredModals);
+
+            foreach (var modal in deferredModals)
+                RenderModal(canvas, modal, caretVisible);
         }
 
         if (!string.IsNullOrWhiteSpace(errorOverlay))
@@ -28,8 +36,35 @@ public sealed class SkiaRenderer
         }
     }
 
-    private void RenderNode(SKCanvas canvas, UiNode node, float parentOpacity, bool caretVisible)
+    private void RenderModal(SKCanvas canvas, UiNode modal, bool caretVisible)
     {
+        var style = modal.ResolveRenderStyle();
+        var backdrop = style.Background ?? new UiColor(0, 0, 0, 155);
+        var rect = new SKRect(modal.Bounds.X, modal.Bounds.Y, modal.Bounds.Right, modal.Bounds.Bottom);
+
+        using var bgPaint = new SKPaint
+        {
+            Color = ToSkColor(backdrop, style.Opacity ?? 1f),
+            Style = SKPaintStyle.Fill
+        };
+        canvas.DrawRect(rect, bgPaint);
+
+        var nestedModals = new List<UiNode>();
+        foreach (var child in modal.Children)
+            RenderNode(canvas, child, parentOpacity: style.Opacity ?? 1f, caretVisible, nestedModals);
+
+        foreach (var nested in nestedModals)
+            RenderModal(canvas, nested, caretVisible);
+    }
+
+    private void RenderNode(SKCanvas canvas, UiNode node, float parentOpacity, bool caretVisible, List<UiNode> deferredModals)
+    {
+        if (node.IsModal)
+        {
+            deferredModals.Add(node);
+            return;
+        }
+
         var style = node.ResolveRenderStyle();
         var opacity = Math.Clamp(parentOpacity * (style.Opacity ?? 1f), 0f, 1f);
         if (opacity <= 0.001f)
@@ -49,6 +84,12 @@ public sealed class SkiaRenderer
         if (type == "slider")
         {
             DrawSlider(canvas, node, rect, style, opacity);
+            return;
+        }
+
+        if (type == "image")
+        {
+            DrawImage(canvas, node, rect, radius, opacity);
             return;
         }
 
@@ -160,7 +201,7 @@ public sealed class SkiaRenderer
 
         if (type == "scrollview")
         {
-            RenderScrollView(canvas, node, rect, radius, opacity, caretVisible);
+            RenderScrollView(canvas, node, rect, radius, opacity, caretVisible, deferredModals);
             return;
         }
 
@@ -174,13 +215,13 @@ public sealed class SkiaRenderer
             }
 
             foreach (var child in node.Children)
-                RenderNode(canvas, child, opacity, caretVisible);
+                RenderNode(canvas, child, opacity, caretVisible, deferredModals);
 
             canvas.RestoreToCount(saveCount);
         }
     }
 
-    private void RenderScrollView(SKCanvas canvas, UiNode node, SKRect rect, float radius, float opacity, bool caretVisible)
+    private void RenderScrollView(SKCanvas canvas, UiNode node, SKRect rect, float radius, float opacity, bool caretVisible, List<UiNode> deferredModals)
     {
         int saveCount = canvas.Save();
         if (radius > 0f)
@@ -196,13 +237,18 @@ public sealed class SkiaRenderer
         canvas.Translate(0f, -node.ScrollOffsetY);
         foreach (var child in node.Children)
         {
+            if (child.IsModal)
+            {
+                deferredModals.Add(child);
+                continue;
+            }
             // Cull children completely outside the scroll viewport
             var childTop = child.Bounds.Y - node.ScrollOffsetY;
             var childBottom = child.Bounds.Bottom - node.ScrollOffsetY;
             if (childBottom < rect.Top - 20f || childTop > rect.Bottom + 20f)
                 continue;
 
-            RenderNode(canvas, child, opacity, caretVisible);
+            RenderNode(canvas, child, opacity, caretVisible, deferredModals);
         }
 
         canvas.RestoreToCount(saveCount);
@@ -457,6 +503,102 @@ public sealed class SkiaRenderer
             canvas.DrawText(line, rect.Left + padding, y, SKTextAlign.Left, bodyFont, bodyPaint);
             y += lineH;
         }
+    }
+
+    private void DrawImage(SKCanvas canvas, UiNode node, SKRect rect, float radius, float opacity)
+    {
+        var img = LoadImage(node.Src);
+        int saveCount = canvas.Save();
+        if (radius > 0f)
+        {
+            using var rrect = new SKRoundRect(rect, radius);
+            canvas.ClipRoundRect(rrect, antialias: true);
+        }
+        else
+        {
+            canvas.ClipRect(rect);
+        }
+
+        if (img is null)
+        {
+            using var phPaint = new SKPaint { Color = new SKColor(49, 50, 68, (byte)(200 * opacity)), Style = SKPaintStyle.Fill };
+            canvas.DrawRect(rect, phPaint);
+            canvas.RestoreToCount(saveCount);
+            return;
+        }
+
+        var fit = (node.Fit ?? "contain").ToLowerInvariant();
+        SKRect dest = rect;
+        if (fit != "fill" && img.Width > 0 && img.Height > 0 && rect.Width > 0 && rect.Height > 0)
+        {
+            var scaleX = rect.Width / img.Width;
+            var scaleY = rect.Height / img.Height;
+            var scale = fit == "cover" ? MathF.Max(scaleX, scaleY) : MathF.Min(scaleX, scaleY);
+            var w = img.Width * scale;
+            var h = img.Height * scale;
+            dest = new SKRect(
+                rect.Left + (rect.Width - w) / 2f,
+                rect.Top + (rect.Height - h) / 2f,
+                rect.Left + (rect.Width + w) / 2f,
+                rect.Top + (rect.Height + h) / 2f);
+        }
+
+        using var paint = new SKPaint
+        {
+            IsAntialias = true,
+            Color = new SKColor(255, 255, 255, (byte)(255 * opacity))
+        };
+        canvas.DrawImage(img, dest, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
+        canvas.RestoreToCount(saveCount);
+    }
+
+    private SKImage? LoadImage(string? src)
+    {
+        if (string.IsNullOrWhiteSpace(src))
+            return null;
+
+        string? resolved = null;
+        if (Path.IsPathRooted(src) && File.Exists(src))
+        {
+            resolved = src;
+        }
+        else
+        {
+            string[] bases = [BaseDirectory ?? string.Empty, AppContext.BaseDirectory, Directory.GetCurrentDirectory()];
+            foreach (var b in bases)
+            {
+                if (string.IsNullOrEmpty(b)) continue;
+                var candidate = Path.Combine(b, src);
+                if (File.Exists(candidate))
+                {
+                    resolved = Path.GetFullPath(candidate);
+                    break;
+                }
+            }
+        }
+
+        if (resolved is null)
+            return null;
+
+        return _imageCache.GetOrAdd(resolved, static path =>
+        {
+            try
+            {
+                using var data = SKData.Create(path);
+                return data is not null ? SKImage.FromEncodedData(data) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        foreach (var img in _imageCache.Values)
+            img?.Dispose();
+        _imageCache.Clear();
     }
 
     private static SKColor ToSkColor(UiColor c, float opacity)

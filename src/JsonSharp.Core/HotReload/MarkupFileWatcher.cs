@@ -14,6 +14,7 @@ public sealed class MarkupFileWatcher : IDisposable
     private readonly string _mainFilePath;
     private readonly string _viewDir;
     private readonly string? _componentsDir;
+    private readonly string? _pagesDir;
     private readonly string? _stylesDir;
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly object _gate = new();
@@ -33,6 +34,9 @@ public sealed class MarkupFileWatcher : IDisposable
             ? Path.GetFullPath(componentsDirectory)
             : null;
 
+        var pagesDir = Path.Combine(_viewDir, "Pages");
+        _pagesDir = Directory.Exists(pagesDir) ? pagesDir : null;
+
         var stylesDir = Path.Combine(_viewDir, "Styles");
         _stylesDir = Directory.Exists(stylesDir) ? stylesDir : null;
 
@@ -41,6 +45,8 @@ public sealed class MarkupFileWatcher : IDisposable
         AddWatcher(_viewDir, "theme.json");
         if (_componentsDir is not null)
             AddWatcher(_componentsDir, "*.jui.json");
+        if (_pagesDir is not null)
+            AddWatcher(_pagesDir, "*.jui.json");
         if (_stylesDir is not null)
             AddWatcher(_stylesDir, "*.styles.json");
     }
@@ -88,9 +94,10 @@ public sealed class MarkupFileWatcher : IDisposable
                 var parsedMain = JsonMarkupParser.Parse(mainContent);
                 var components = new Dictionary<string, ElementTemplate>(StringComparer.OrdinalIgnoreCase);
 
-                if (_componentsDir is not null && Directory.Exists(_componentsDir))
+                foreach (var subDir in new[] { _componentsDir, _pagesDir })
                 {
-                    foreach (var compFile in Directory.EnumerateFiles(_componentsDir, "*.jui.json", SearchOption.TopDirectoryOnly))
+                    if (subDir is null || !Directory.Exists(subDir)) continue;
+                    foreach (var compFile in Directory.EnumerateFiles(subDir, "*.jui.json", SearchOption.TopDirectoryOnly))
                     {
                         var compName = Path.GetFileName(compFile)[..^".jui.json".Length];
                         var compText = ReadAllTextShared(compFile);

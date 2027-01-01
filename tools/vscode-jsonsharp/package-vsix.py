@@ -58,6 +58,7 @@ INCLUDE_FILES = [
     "package.json",
     "extension.js",
     "intellisense.js",
+    "jsoncEditor.js",
     "README.md",
     "media/visualizer.html",
     "schemas/jsonsharp.schema.json",

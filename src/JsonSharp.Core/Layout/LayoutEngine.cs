@@ -15,6 +15,37 @@ public sealed class LayoutEngine
     {
         Measure(root, viewportSize);
         Arrange(root, new Rect(0, 0, viewportSize.Width, viewportSize.Height));
+        ArrangeModals(root, viewportSize);
+    }
+
+    private void ArrangeModals(UiNode node, Size viewportSize)
+    {
+        if (node.IsModal)
+        {
+            node.Bounds = new Rect(0, 0, viewportSize.Width, viewportSize.Height);
+            var style = node.ResolveRenderStyle();
+            var pad = style.Padding ?? new Thickness(24f);
+            var inner = new Rect(
+                pad.Left,
+                pad.Top,
+                MathF.Max(0, viewportSize.Width - pad.Horizontal),
+                MathF.Max(0, viewportSize.Height - pad.Vertical));
+
+            foreach (var child in node.Children)
+            {
+                var desired = Measure(child, new Size(inner.Width, inner.Height));
+                var childStyle = child.ResolveRenderStyle();
+                var w = ResolveChildDimension(childStyle.Width, inner.Width, desired.Width, stretch: false);
+                var h = ResolveChildDimension(childStyle.Height, inner.Height, desired.Height, stretch: false);
+                var cx = inner.X + (inner.Width - w) / 2f;
+                var cy = inner.Y + (inner.Height - h) / 2f;
+                Arrange(child, new Rect(cx, cy, w, h));
+            }
+            return;
+        }
+
+        foreach (var child in node.Children)
+            ArrangeModals(child, viewportSize);
     }
 
     public Size Measure(UiNode node, Size availableSize)
@@ -70,6 +101,15 @@ public sealed class LayoutEngine
             case "slider":
                 contentSize = new Size(160f, 24f);
                 break;
+
+            case "image":
+                contentSize = new Size(explicitW ?? 64f, explicitH ?? 64f);
+                break;
+
+            case "modal":
+                // Modals render as full-viewport overlays in ArrangeModals and take zero flow space.
+                node.DesiredSize = Size.Zero;
+                return Size.Zero;
 
             case "scrollview":
                 var scrollContent = MeasureStack(node, isRow: false, new Size(maxInnerW, float.PositiveInfinity), style.Gap ?? 0f);
@@ -138,7 +178,7 @@ public sealed class LayoutEngine
 
         node.Bounds = new Rect(x, y, w, h);
 
-        if (node.Children.Count == 0)
+        if (node.Children.Count == 0 || node.IsModal)
             return;
 
         var innerRect = new Rect(

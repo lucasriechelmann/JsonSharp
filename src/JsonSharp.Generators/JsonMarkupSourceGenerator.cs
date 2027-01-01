@@ -68,7 +68,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
             foreach (var (path, content) in files)
             {
                 var normalized = path.Replace('\\', '/');
-                if (normalized.Contains("/Components/", StringComparison.OrdinalIgnoreCase))
+                if (normalized.Contains("/Components/", StringComparison.OrdinalIgnoreCase) ||
+                    normalized.Contains("/Pages/", StringComparison.OrdinalIgnoreCase))
                 {
                     try { parsedComponents[GetViewStem(path)] = MiniJsoncParser.Parse(content); }
                     catch { /* syntax error reported below */ }
@@ -92,7 +93,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         foreach (var (path, _) in files)
         {
             var normalized = path.Replace('\\', '/');
-            if (!normalized.Contains("/Components/", StringComparison.OrdinalIgnoreCase))
+            if (!normalized.Contains("/Components/", StringComparison.OrdinalIgnoreCase) &&
+                !normalized.Contains("/Pages/", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             var rawName = GetViewStem(path);
@@ -380,8 +382,11 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var textRaw = AsString(GetProp(el, "text"));
         var labelRaw = AsString(GetProp(el, "label"));
         var placeholderRaw = GetProp(el, "placeholder")?.Str;
+        var srcRaw = GetProp(el, "src")?.Str;
+        var fitRaw = GetProp(el, "fit")?.Str;
         var onClickRaw = GetProp(el, "onclick")?.Str;
         var onSubmitRaw = GetProp(el, "onsubmit")?.Str;
+        var onCloseRaw = GetProp(el, "onclose")?.Str;
 
         string textCs = "null";
         string isCheckedCs = "false";
@@ -410,6 +415,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
 
         var labelCs = labelRaw is not null ? compiler.CompileInterpolation(labelRaw, activeScope, el.Line) : "null";
         var placeholderCs = placeholderRaw is not null ? compiler.CompileInterpolation(placeholderRaw, activeScope, el.Line) : "null";
+        var srcCs = srcRaw is not null ? compiler.CompileInterpolation(srcRaw, activeScope, el.Line) : "null";
+        var fitCs = fitRaw is not null ? Quote(fitRaw) : "null";
 
         string onClickCs = "null";
         if (!string.IsNullOrWhiteSpace(onClickRaw))
@@ -425,6 +432,13 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
             if (ok && lambda is not null) onSubmitCs = lambda;
         }
 
+        string onCloseCs = "null";
+        if (!string.IsNullOrWhiteSpace(onCloseRaw))
+        {
+            var (lambda, ok) = compiler.CompileAction(onCloseRaw!, activeScope, el.Line);
+            if (ok && lambda is not null) onCloseCs = lambda;
+        }
+
         var minVal = GetProp(el, "min")?.Num ?? 0;
         var maxVal = GetProp(el, "max")?.Num ?? 100;
         var stepVal = GetProp(el, "step")?.Num ?? 1;
@@ -437,6 +451,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    Text = {textCs},");
         sb.AppendLine($"{pad}    Label = {labelCs},");
         sb.AppendLine($"{pad}    Placeholder = {placeholderCs},");
+        sb.AppendLine($"{pad}    Src = {srcCs},");
+        sb.AppendLine($"{pad}    Fit = {fitCs},");
         if (bindRaw is not null) sb.AppendLine($"{pad}    Bind = {Quote(bindRaw)},");
         sb.AppendLine($"{pad}    IsChecked = {isCheckedCs},");
         sb.AppendLine($"{pad}    ToggleProgress = ({isCheckedCs}) ? 1f : 0f,");
@@ -446,6 +462,7 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    Step = {FmtFloat(stepVal)},");
         sb.AppendLine($"{pad}    CompiledOnClick = {onClickCs},");
         sb.AppendLine($"{pad}    CompiledOnSubmit = {onSubmitCs},");
+        sb.AppendLine($"{pad}    CompiledOnClose = {onCloseCs},");
         sb.AppendLine($"{pad}    CompiledBindSetter = {bindSetterCs},");
         sb.AppendLine($"{pad}    Style = {styleCs},");
         sb.AppendLine($"{pad}    HoverStyle = {hoverCs},");
@@ -618,7 +635,7 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         }
 
         string? type = null, modelType = null, id = null, classAttr = null, key = null, ifExpr = null, forExpr = null;
-        string? text = null, label = null, placeholder = null, bind = null, onClick = null, onSubmit = null;
+        string? text = null, label = null, placeholder = null, bind = null, src = null, fit = null, onClick = null, onSubmit = null, onClose = null;
         double? min = null, max = null, step = null;
         JVal? style = null, hoverStyle = null, pressedStyle = null, focusStyle = null, children = null;
         var extraProps = new List<(string K, string V)>();
@@ -642,11 +659,14 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "label": label = AsString(v); break;
                 case "placeholder": placeholder = v.Str; break;
                 case "bind": bind = v.Str; break;
+                case "src": src = v.Str; break;
+                case "fit": fit = v.Str; break;
                 case "min": min = v.Num; break;
                 case "max": max = v.Num; break;
                 case "step": step = v.Num; break;
                 case "onclick": onClick = v.Str; break;
                 case "onsubmit": onSubmit = v.Str; break;
+                case "onclose": onClose = v.Str; break;
                 case "style": style = v; break;
                 case "hoverstyle": hoverStyle = v; break;
                 case "pressedstyle": pressedStyle = v; break;
@@ -676,11 +696,14 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         if (label is not null) sb.AppendLine($"{inner}Label = {Quote(label)},");
         if (placeholder is not null) sb.AppendLine($"{inner}Placeholder = {Quote(placeholder)},");
         if (bind is not null) sb.AppendLine($"{inner}Bind = {Quote(bind)},");
+        if (src is not null) sb.AppendLine($"{inner}Src = {Quote(src)},");
+        if (fit is not null) sb.AppendLine($"{inner}Fit = {Quote(fit)},");
         if (min.HasValue) sb.AppendLine($"{inner}Min = {FmtFloat(min.Value)},");
         if (max.HasValue) sb.AppendLine($"{inner}Max = {FmtFloat(max.Value)},");
         if (step.HasValue) sb.AppendLine($"{inner}Step = {FmtFloat(step.Value)},");
         if (onClick is not null) sb.AppendLine($"{inner}OnClick = {Quote(onClick)},");
         if (onSubmit is not null) sb.AppendLine($"{inner}OnSubmit = {Quote(onSubmit)},");
+        if (onClose is not null) sb.AppendLine($"{inner}OnClose = {Quote(onClose)},");
 
         EmitStylePair(spc, filePath, style, "Style", "DynamicStyle", sb, indent + 4);
         EmitStylePair(spc, filePath, hoverStyle, "HoverStyle", "DynamicHoverStyle", sb, indent + 4);

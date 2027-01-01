@@ -225,8 +225,11 @@ public sealed class TreeReconciler
             Label = template.Label is not null ? ExpressionEvaluator.Interpolate(template.Label, rootState, activeScope) : null,
             Placeholder = template.Placeholder is not null ? ExpressionEvaluator.Interpolate(template.Placeholder, rootState, activeScope) : null,
             Bind = template.Bind,
+            Src = template.Src is not null ? ExpressionEvaluator.Interpolate(template.Src, rootState, activeScope) : null,
+            Fit = template.Fit,
             OnClick = template.OnClick,
             OnSubmit = template.OnSubmit,
+            OnClose = template.OnClose,
             IsChecked = isChecked,
             ToggleProgress = isChecked ? 1f : 0f,
             NumericValue = numericValue,
@@ -307,11 +310,15 @@ public sealed class TreeReconciler
 
         if (!string.Equals(prev.Text, next.Text, StringComparison.Ordinal) ||
             !string.Equals(prev.Label, next.Label, StringComparison.Ordinal) ||
-            !string.Equals(prev.Placeholder, next.Placeholder, StringComparison.Ordinal))
+            !string.Equals(prev.Placeholder, next.Placeholder, StringComparison.Ordinal) ||
+            !string.Equals(prev.Src, next.Src, StringComparison.Ordinal) ||
+            !string.Equals(prev.Fit, next.Fit, StringComparison.Ordinal))
         {
             prev.Text = next.Text;
             prev.Label = next.Label;
             prev.Placeholder = next.Placeholder;
+            prev.Src = next.Src;
+            prev.Fit = next.Fit;
             if (prev.IsFocusable)
                 prev.CaretIndex = Math.Clamp(prev.CaretIndex, 0, (prev.Text ?? string.Empty).Length);
             layoutDirty = true;
@@ -361,8 +368,10 @@ public sealed class TreeReconciler
         prev.Bind = next.Bind;
         prev.OnClick = next.OnClick;
         prev.OnSubmit = next.OnSubmit;
+        prev.OnClose = next.OnClose;
         prev.CompiledOnClick = next.CompiledOnClick;
         prev.CompiledOnSubmit = next.CompiledOnSubmit;
+        prev.CompiledOnClose = next.CompiledOnClose;
         prev.CompiledBindSetter = next.CompiledBindSetter;
         prev.Scope = next.Scope;
         prev.Props = next.Props;

@@ -22,15 +22,16 @@ using var session = args.Contains("--compiled", StringComparer.OrdinalIgnoreCase
         state,
         GeneratedViews.GeneratedComponentRegistrar.RegisterAll(),
         theme,
-        styleSheet: styleSheet)
+        styleSheet: styleSheet,
+        baseDirectory: viewDir)
     : UiSession.FromFile(viewPath, state, enableHotReload: true, writeJsonSchema: true, theme: theme, styleSheet: styleSheet);
 
 using var app = new SkiaApp(session, new SkiaWindowOptions
 {
     Title = args.Contains("--compiled", StringComparer.OrdinalIgnoreCase)
-        ? "JsonSharp Tasks (Zero-Reflection Compiled $model) — .NET 11 + SkiaSharp"
-        : "JsonSharp Tasks (Live Hot-Reload) — .NET 11 + SkiaSharp + Silk.NET",
-    Width = 980,
+        ? "JsonSharp v0.4 (Zero-Reflection Compiled $model) — .NET 11 + SkiaSharp"
+        : "JsonSharp v0.4 (Live Hot-Reload) — .NET 11 + SkiaSharp + Silk.NET",
+    Width = 1080,
     Height = 740
 });
 

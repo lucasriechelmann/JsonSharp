@@ -9,6 +9,8 @@ public sealed class DemoState : IThemeAwareState
 {
     private int _nextId = 1;
 
+    public State<string> ActivePage { get; } = new("tasks");
+    public State<bool> ShowAboutModal { get; } = new(false);
     public State<string> NewTaskText { get; } = new(string.Empty);
     public State<string> Filter { get; } = new("all");
     public State<bool> IsDarkMode { get; } = new(true);
@@ -35,15 +37,12 @@ public sealed class DemoState : IThemeAwareState
 
     public DemoState()
     {
-        Seed("Design JSONC markup parser & style primitives", "Core", done: true);
-        Seed("Build 2-pass Flexbox-lite layout engine", "Layout", done: true);
-        Seed("Wire Silk.NET OpenGL + SkiaSharp GPU canvas", "Skia", done: true);
-        Seed("Implement Vue-style {{bindings}}, if, for & keyed diffing", "State", done: true);
-        Seed("Add Design Tokens, Light/Dark Toggle & smooth transitions", "v0.3", done: true);
-        Seed("Add zero-reflection Roslyn $model compiled bindings", "v0.3", done: false);
-        Seed("Drag the Card Radius slider or flip Dark Mode above!", "Widgets", done: false);
-        Seed("Preview live in VS Code & Visual Studio!", "IDE", done: false);
+        SeedDefaults();
     }
+
+    public void Navigate(string page) => ActivePage.Value = page;
+    public void OpenAbout() => ShowAboutModal.Value = true;
+    public void CloseAbout() => ShowAboutModal.Value = false;
 
     public void AddTask()
     {
@@ -79,6 +78,27 @@ public sealed class DemoState : IThemeAwareState
     {
         if (Tasks.RemoveAll(t => t.Done) > 0)
             Version.Value++;
+    }
+
+    public void ResetDefaults()
+    {
+        Tasks.Clear();
+        _nextId = 1;
+        Filter.Value = "all";
+        CardRadius.Value = 12;
+        SeedDefaults();
+        Version.Value++;
+    }
+
+    private void SeedDefaults()
+    {
+        Seed("Design JSONC markup parser & style primitives", "Core", done: true);
+        Seed("Build 2-pass Flexbox-lite layout engine", "Layout", done: true);
+        Seed("Wire Silk.NET OpenGL + SkiaSharp GPU canvas", "Skia", done: true);
+        Seed("Add Global styles.json, Themes, Transitions & Typed $model", "v0.3", done: true);
+        Seed("Add Image widget, Modal overlay & Multi-Page Sidebar", "v0.4", done: true);
+        Seed("Click Settings in the sidebar or About to test Modal!", "Demo", done: false);
+        Seed("Click any widget in VS Code Visualizer to edit properties live", "IDE", done: false);
     }
 
     private void Seed(string title, string tag, bool done)

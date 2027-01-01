@@ -1,236 +1,129 @@
 {
   "$schema": "./jsonsharp.schema.json",
   "$model": "JsonSharp.Demo.DemoState",
-  // JsonSharp v0.3 Task Dashboard — Global Stylesheet Classes (styles.json), Themes, Transitions, Toggle, Slider & Typed $model!
-  "type": "Column",
+  // JsonSharp v0.4 Multi-Page App — Sidebar Navigation, Image Widget, Modal Overlay, Global Styles & Typed $model!
+  "type": "Row",
   "style": {
     "width": "100%",
     "height": "100%",
-    "padding": 24,
-    "gap": 16,
     "background": "@bg",
     "align": "stretch",
     "transition": { "background": 200 }
   },
   "children": [
-    // Header
+    // Persistent Left Navigation Sidebar
     {
-      "type": "Row",
-      "class": "card",
-      "style": {
-        "align": "center",
-        "justify": "space-between",
-        "padding": [14, 20],
-        "borderRadius": "{{cardRadius}}"
-      },
+      "type": "Column",
+      "class": "sidebar",
       "children": [
-        {
-          "type": "Column",
-          "style": { "gap": 3 },
-          "children": [
-            { "type": "Text", "class": "title", "text": "JsonSharp Tasks" },
-            {
-              "type": "Text",
-              "class": "subtitle",
-              "text": ".NET 11 + SkiaSharp + Silk.NET  •  Global Classes, Themes, Transitions & Typed $model"
-            }
-          ]
-        },
         {
           "type": "Row",
-          "style": { "gap": 14, "align": "center" },
+          "style": { "gap": 10, "align": "center", "margin": [0, 0, 0, 10] },
           "children": [
             {
-              "type": "Toggle",
-              "id": "theme-toggle",
-              "bind": "isDarkMode",
-              "label": "{{isDarkMode ? 'Dark' : 'Light'}}",
-              "style": {
-                "background": "@accent",
-                "borderColor": "@surfaceAlt",
-                "color": "@text",
-                "fontSize": 13,
-                "fontWeight": "medium"
-              }
+              "type": "Image",
+              "src": "Assets/jsonsharp-logo.png",
+              "fit": "contain",
+              "style": { "width": 36, "height": 36, "borderRadius": 8 }
             },
             {
-              "type": "Button",
-              "class": "btn-danger",
-              "if": "completedCount > 0",
-              "label": "Clear Done ({{completedCount}})",
-              "onClick": "ClearCompleted"
-            }
-          ]
-        }
-      ]
-    },
-
-    // Reusable StatCard Components Row + Animated Slot Progress Bar
-    {
-      "type": "Row",
-      "style": { "gap": 12, "align": "stretch" },
-      "children": [
-        { "type": "StatCard", "title": "Total Tasks", "value": "{{totalCount}}", "accent": "@accent" },
-        { "type": "StatCard", "title": "Remaining", "value": "{{activeCount}}", "accent": "@warning" },
-        {
-          "type": "StatCard",
-          "title": "Completed",
-          "value": "{{completedCount}} ({{progressPercent}}%)",
-          "accent": "@success",
-          "children": [
-            {
-              "type": "Box",
-              "style": {
-                "width": "100%",
-                "height": 6,
-                "margin": [0, 6, 0, 0],
-                "background": "@surfaceAlt",
-                "borderRadius": 3
-              },
+              "type": "Column",
+              "style": { "gap": 1 },
               "children": [
-                {
-                  "type": "Box",
-                  "id": "progress-fill",
-                  "style": {
-                    "width": "{{progressPercent}}%",
-                    "height": 6,
-                    "background": "@success",
-                    "borderRadius": 3,
-                    "transition": { "width": 240 }
-                  }
-                }
+                { "type": "Text", "text": "JsonSharp", "style": { "fontSize": 17, "fontWeight": "bold", "color": "@purple" } },
+                { "type": "Text", "text": ".NET 11 + Skia", "style": { "fontSize": 11, "color": "@muted" } }
               ]
             }
           ]
-        }
-      ]
-    },
+        },
 
-    // New Task TextInput + Add Button
-    {
-      "type": "Row",
-      "style": { "gap": 10, "align": "center" },
-      "children": [
         {
-          "type": "TextInput",
-          "id": "new-task-input",
-          "class": "input",
-          "bind": "newTaskText",
-          "placeholder": "Type a new task and press Enter...",
-          "onSubmit": "AddTask",
-          "style": { "flex": 1 }
+          "type": "Button",
+          "class": "nav-item {{activePage == 'tasks' ? 'nav-item-active' : ''}}",
+          "label": "Tasks ({{activeCount}})",
+          "onClick": "Navigate('tasks')"
         },
         {
           "type": "Button",
-          "class": "btn-primary",
-          "label": "+ Add Task",
-          "onClick": "AddTask"
+          "class": "nav-item {{activePage == 'settings' ? 'nav-item-active' : ''}}",
+          "label": "Settings",
+          "onClick": "Navigate('settings')"
+        },
+
+        { "type": "Spacer" },
+
+        {
+          "type": "Toggle",
+          "id": "sidebar-theme-toggle",
+          "bind": "isDarkMode",
+          "label": "{{isDarkMode ? 'Dark' : 'Light'}}",
+          "style": { "background": "@accent", "borderColor": "@surfaceAlt", "color": "@text", "fontSize": 13 }
+        },
+        {
+          "type": "Button",
+          "class": "btn",
+          "label": "About JsonSharp",
+          "onClick": "OpenAbout"
         }
       ]
     },
 
-    // Filter Tabs + Live Radius Slider
+    // Active Page Content Area
     {
-      "type": "Row",
-      "style": { "gap": 8, "align": "center", "justify": "space-between" },
+      "type": "Column",
+      "style": { "flex": 1, "padding": 24, "align": "stretch" },
       "children": [
-        {
-          "type": "Row",
-          "style": { "gap": 8 },
-          "children": [
-            { "type": "FilterTab", "label": "All ({{totalCount}})", "active": "{{filter == 'all'}}", "onClick": "SetFilter('all')" },
-            { "type": "FilterTab", "label": "Active ({{activeCount}})", "active": "{{filter == 'active'}}", "onClick": "SetFilter('active')" },
-            { "type": "FilterTab", "label": "Done ({{completedCount}})", "active": "{{filter == 'done'}}", "onClick": "SetFilter('done')" }
-          ]
-        },
-        {
-          "type": "Row",
-          "style": { "gap": 10, "align": "center" },
-          "children": [
-            { "type": "Text", "class": "subtitle", "text": "Radius: {{cardRadius}}px" },
-            {
-              "type": "Slider",
-              "id": "radius-slider",
-              "bind": "cardRadius",
-              "min": 4,
-              "max": 24,
-              "step": 1,
-              "style": {
-                "width": 130,
-                "background": "@accent",
-                "borderColor": "@surfaceAlt"
-              }
-            }
-          ]
-        }
+        { "type": "TasksPage", "if": "activePage == 'tasks'" },
+        { "type": "SettingsPage", "if": "activePage == 'settings'" }
       ]
     },
 
-    // Scrollable Task List
+    // Full-Viewport Modal Overlay (dismissible by Close button, backdrop click, or Escape!)
     {
-      "type": "ScrollView",
-      "id": "task-scroll",
-      "class": "card",
-      "style": {
-        "flex": 1,
-        "padding": 14,
-        "gap": 8,
-        "borderRadius": "{{cardRadius}}"
-      },
+      "type": "Modal",
+      "if": "showAboutModal",
+      "onClose": "CloseAbout",
       "children": [
         {
-          "type": "Text",
-          "if": "visibleCount == 0",
-          "text": "No tasks match this filter. Add one above!",
-          "style": { "fontSize": 14, "color": "@subtle", "padding": 12 }
-        },
-        {
-          "type": "Row",
-          "class": "task-row",
-          "for": "task in visibleTasks",
-          "key": "{{task.id}}",
-          "style": {
-            "borderColor": "{{task.done ? '@borderDone' : '@border'}}",
-            "opacity": "{{task.done ? 0.72 : 1}}"
-          },
+          "type": "Column",
+          "class": "modal-dialog",
           "children": [
             {
-              "type": "Button",
-              "class": "btn-icon",
-              "label": "{{task.done ? '✓' : ' '}}",
-              "onClick": "ToggleTask(task.id)",
-              "style": {
-                "fontSize": 14,
-                "background": "{{task.done ? '@success' : '@surfaceAlt'}}",
-                "color": "{{task.done ? '@accentText' : '@text'}}"
-              }
-            },
-            {
-              "type": "Text",
-              "text": "{{task.title}}",
-              "style": {
-                "flex": 1,
-                "fontSize": 15,
-                "color": "{{task.done ? '@subtle' : '@text'}}"
-              }
-            },
-            {
-              "type": "Box",
-              "class": "tag-pill",
+              "type": "Row",
+              "style": { "gap": 14, "align": "center" },
               "children": [
                 {
-                  "type": "Text",
-                  "text": "{{task.tag}}",
-                  "style": { "fontSize": 11, "color": "@muted", "fontWeight": "medium" }
+                  "type": "Image",
+                  "src": "Assets/jsonsharp-logo.png",
+                  "fit": "contain",
+                  "style": { "width": 52, "height": 52, "borderRadius": 12 }
+                },
+                {
+                  "type": "Column",
+                  "style": { "gap": 2 },
+                  "children": [
+                    { "type": "Text", "class": "title", "text": "JsonSharp v0.4" },
+                    { "type": "Text", "class": "subtitle", "text": "Declarative JSONC UI Framework for .NET 11" }
+                  ]
                 }
               ]
             },
             {
-              "type": "Button",
-              "class": "btn-icon btn-danger",
-              "label": "×",
-              "onClick": "DeleteTask(task.id)",
-              "style": { "fontSize": 16 }
+              "type": "Text",
+              "text": "Powered by SkiaSharp + Silk.NET, Flexbox-lite layout, reactive State<T>, styles.json inheritance, zero-reflection Roslyn $model compilation, and live VS Code & Visual Studio visualizers.",
+              "style": { "fontSize": 13, "color": "@text" }
+            },
+            {
+              "type": "Row",
+              "style": { "justify": "end", "margin": [0, 6, 0, 0] },
+              "children": [
+                {
+                  "type": "Button",
+                  "class": "btn-primary",
+                  "label": "Got it",
+                  "onClick": "CloseAbout"
+                }
+              ]
             }
           ]
         }

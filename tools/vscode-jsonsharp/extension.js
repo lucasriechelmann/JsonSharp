@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
 const { registerIntelliSense } = require('./intellisense');
+const { computeJsoncEdit } = require('./jsoncEditor');
 
 /**
  * Persistent NDJSON client communicating with tools/JsonSharp.PreviewHost (.NET 11 + SkiaSharp).
@@ -217,6 +218,9 @@ class VisualizerPanelManager {
           case 'jumpToLine':
             await this.jumpToSourceLine(Number(msg.line));
             break;
+          case 'editNodeProperty':
+            await this.applyVisualPropertyEdit(msg);
+            break;
         }
       }, null, this.context.subscriptions);
     } else {
@@ -303,6 +307,25 @@ class VisualizerPanelManager {
         }
       });
     }
+  }
+
+  async applyVisualPropertyEdit(msg) {
+    if (!this.currentDocUri || !msg || !Number.isFinite(Number(msg.sourceLine))) return;
+    const doc = await vscode.workspace.openTextDocument(this.currentDocUri);
+    const editSpec = computeJsoncEdit(
+      doc.getText(),
+      Number(msg.sourceLine),
+      msg.propGroup === 'style' ? 'style' : 'root',
+      String(msg.key || ''),
+      msg.value,
+      msg.valueType === 'number' ? 'number' : 'string'
+    );
+    if (!editSpec) return;
+
+    const wsEdit = new vscode.WorkspaceEdit();
+    const range = new vscode.Range(doc.positionAt(editSpec.start), doc.positionAt(editSpec.end));
+    wsEdit.replace(doc.uri, range, editSpec.text);
+    await vscode.workspace.applyEdit(wsEdit);
   }
 
   async jumpToSourceLine(line) {
