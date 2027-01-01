@@ -19,6 +19,10 @@ public sealed record ElementTemplate
     public string? Bind { get; init; }
     public string? Src { get; init; }
     public string? Fit { get; init; }
+    public string? SvgPath { get; init; }
+    public string? ViewBox { get; init; }
+    public float? StrokeWidth { get; init; }
+    public bool? FillSvg { get; init; }
     public int? Columns { get; init; }
     public IReadOnlyList<TableColumn> TableColumns { get; init; } = [];
     public IReadOnlyList<SelectOption> Options { get; init; } = [];

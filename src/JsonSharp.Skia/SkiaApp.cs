@@ -55,6 +55,16 @@ public sealed class SkiaApp : IDisposable
         _session.Invalidated += () => _forceRepaint = true;
     }
 
+    public SkiaApp RegisterWidget(string typeName, ICustomSkiaWidget widget)
+    {
+        _renderer.RegisterWidget(typeName, widget);
+        _session.Components.RegisterBuiltIn(typeName, $"Custom user-drawn Skia widget '{typeName}'.", false, ["style"]);
+        return this;
+    }
+
+    public SkiaApp RegisterWidget(string typeName, Action<CustomWidgetRenderContext> draw) =>
+        RegisterWidget(typeName, new DelegateSkiaWidget(draw));
+
     private static bool _nativeResolverRegistered;
 
     private static void EnsureNativeLibraryResolver()

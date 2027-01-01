@@ -58,6 +58,10 @@ public static class JsonMarkupParser
         string? bind = null;
         string? src = null;
         string? fit = null;
+        string? svgPath = null;
+        string? viewBox = null;
+        float? strokeWidth = null;
+        bool? fillSvg = null;
         int? columns = null;
         List<TableColumn>? tableColumns = null;
         List<SelectOption>? options = null;
@@ -157,6 +161,20 @@ public static class JsonMarkupParser
                     break;
                 case "fit":
                     fit = ExpectString(prop.Value, propPath);
+                    break;
+                case "path":
+                case "d":
+                case "svgpath":
+                    svgPath = ExpectString(prop.Value, propPath);
+                    break;
+                case "viewbox":
+                    viewBox = ExpectString(prop.Value, propPath);
+                    break;
+                case "strokewidth":
+                    strokeWidth = ParseFloat(prop.Value, propPath);
+                    break;
+                case "fill":
+                    fillSvg = prop.Value.ValueKind == JsonValueKind.True;
                     break;
                 case "columns":
                     if (prop.Value.ValueKind == JsonValueKind.Array)
@@ -350,6 +368,10 @@ public static class JsonMarkupParser
             Bind = bind,
             Src = src,
             Fit = fit,
+            SvgPath = svgPath,
+            ViewBox = viewBox,
+            StrokeWidth = strokeWidth,
+            FillSvg = fillSvg,
             Columns = columns,
             TableColumns = tableColumns ?? [],
             Options = options ?? [],
@@ -556,11 +578,13 @@ public static class JsonMarkupParser
         UiColor? background = null, color = null, borderColor = null;
         float? borderWidth = null, borderRadius = null;
         float? fontSize = null, opacity = null;
+        float? scale = null, rotate = null, translateX = null, translateY = null;
         FontWeight? fontWeight = null;
         TextAlign? textAlign = null;
         string? fontFamily = null;
         BoxShadow? shadow = null;
         Dictionary<string, float>? transitions = null;
+        KeyframeAnimation? animation = null;
         Dictionary<string, string>? dynamic = null;
 
         foreach (var prop in el.EnumerateObject())
@@ -610,6 +634,11 @@ public static class JsonMarkupParser
                 case "textalign": textAlign = ParseTextAlign(prop.Value, p); break;
                 case "fontfamily": fontFamily = ExpectString(prop.Value, p); break;
                 case "opacity": opacity = ParseFloat(prop.Value, p); break;
+                case "scale": scale = ParseFloat(prop.Value, p); break;
+                case "rotate": rotate = ParseFloat(prop.Value, p); break;
+                case "translatex": translateX = ParseFloat(prop.Value, p); break;
+                case "translatey": translateY = ParseFloat(prop.Value, p); break;
+                case "animation": animation = ParseKeyframeAnimation(prop.Value, p); break;
                 case "shadow":
                 case "boxshadow": shadow = ParseShadow(prop.Value, p, ref dynamic); break;
                 case "transition": transitions = ParseTransitions(prop.Value, p); break;
@@ -640,8 +669,13 @@ public static class JsonMarkupParser
             TextAlign = textAlign,
             FontFamily = fontFamily,
             Opacity = opacity,
+            Scale = scale,
+            Rotate = rotate,
+            TranslateX = translateX,
+            TranslateY = translateY,
             Shadow = shadow,
-            Transitions = transitions
+            Transitions = transitions,
+            Animation = animation
         };
 
         return (staticStyle, dynamic);
@@ -698,11 +732,42 @@ public static class JsonMarkupParser
         return dict;
     }
 
+    private static KeyframeAnimation? ParseKeyframeAnimation(JsonElement el, string path)
+    {
+        if (el.ValueKind == JsonValueKind.String)
+            return KeyframeAnimation.TryParse(el.GetString(), out var parsed) ? parsed : null;
+
+        if (el.ValueKind == JsonValueKind.Object)
+        {
+            string name = string.Empty;
+            float duration = 600f;
+            bool? loop = null;
+            string easing = "easeOut";
+            foreach (var p in el.EnumerateObject())
+            {
+                switch (p.Name.ToLowerInvariant())
+                {
+                    case "name": name = ExpectString(p.Value, path); break;
+                    case "duration": duration = MathF.Max(16f, ParseFloat(p.Value, path)); break;
+                    case "loop": loop = p.Value.ValueKind == JsonValueKind.True; break;
+                    case "easing": easing = ExpectString(p.Value, path); break;
+                }
+            }
+            if (string.IsNullOrWhiteSpace(name))
+                return null;
+            var isLoop = loop ?? name.ToLowerInvariant() is "spin" or "pulse" or "bounce";
+            return new KeyframeAnimation(name, duration, isLoop, easing);
+        }
+
+        throw new MarkupParseException($"Expected string or object for animation at '{path}'.", path);
+    }
+
     private static bool IsKnownStyleProperty(string lower) => lower is
         "width" or "height" or "minwidth" or "minheight" or "maxwidth" or "maxheight" or "flex" or
         "padding" or "margin" or "gap" or "align" or "justify" or
         "background" or "backgroundcolor" or "color" or "bordercolor" or "borderwidth" or "borderradius" or
         "fontsize" or "fontweight" or "textalign" or "fontfamily" or "opacity" or
+        "scale" or "rotate" or "translatex" or "translatey" or "animation" or
         "shadow" or "boxshadow" or "transition";
 
     private static string ExpectString(JsonElement el, string path)

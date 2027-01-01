@@ -28,6 +28,7 @@ public sealed class ComponentRegistry
         RegisterBuiltIn("Slider", "Draggable numeric slider bound to a number or State<int/float/double>.", false, ["bind", "min", "max", "step", "style"]);
         RegisterBuiltIn("Select", "Dropdown selector bound to a string or State<string> with 'options' list.", false, ["bind", "options", "placeholder", "style", "hoverStyle", "focusStyle"]);
         RegisterBuiltIn("Image", "Renders PNG/JPEG/WebP image from 'src' with fit ('contain', 'cover', 'fill').", false, ["src", "fit", "style"]);
+        RegisterBuiltIn("Svg", "Renders crisp DPI-independent vector SVG path data ('path', 'viewBox', 'strokeWidth', 'fill', 'style.color').", false, ["path", "viewBox", "strokeWidth", "fill", "style"]);
         RegisterBuiltIn("Modal", "Full-viewport dim backdrop overlay that centers its child dialog on top of all content.", true, ["if", "onClose", "style"]);
         RegisterBuiltIn("ScrollView", "Vertically scrollable container with clipping and scrollbar.", true, ["style"]);
         RegisterBuiltIn("VirtualList", "High-performance virtualized list that renders only visible rows for 10,000+ items.", true, ["itemHeight", "overscan", "style"]);

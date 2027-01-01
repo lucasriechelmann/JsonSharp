@@ -128,6 +128,10 @@ public sealed class LayoutEngine
                 contentSize = new Size(explicitW ?? 64f, explicitH ?? 64f);
                 break;
 
+            case "svg":
+                contentSize = new Size(explicitW ?? 20f, explicitH ?? 20f);
+                break;
+
             case "modal":
                 // Modals render as full-viewport overlays in ArrangeModals and take zero flow space.
                 node.DesiredSize = Size.Zero;

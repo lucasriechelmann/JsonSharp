@@ -58,6 +58,16 @@ public static class StylePropertyApplier
                 return style with { FontFamily = value };
             case "opacity":
                 return TryFloat(value, out var op) ? style with { Opacity = op } : style;
+            case "scale":
+                return TryFloat(value, out var sc) ? style with { Scale = sc } : style;
+            case "rotate":
+                return TryFloat(value.TrimEnd('d', 'e', 'g'), out var rot) ? style with { Rotate = rot } : style;
+            case "translatex":
+                return TryFloat(value, out var tx) ? style with { TranslateX = tx } : style;
+            case "translatey":
+                return TryFloat(value, out var ty) ? style with { TranslateY = ty } : style;
+            case "animation":
+                return KeyframeAnimation.TryParse(value, out var anim) ? style with { Animation = anim } : style with { Animation = null };
             case "shadow":
             case "boxshadow":
                 return BoxShadow.TryParse(value, theme, out var sh) ? style with { Shadow = sh } : style;

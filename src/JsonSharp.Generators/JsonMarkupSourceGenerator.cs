@@ -397,6 +397,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var placeholderRaw = GetProp(el, "placeholder")?.Str;
         var srcRaw = GetProp(el, "src")?.Str;
         var fitRaw = GetProp(el, "fit")?.Str;
+        var svgPathRaw = (GetProp(el, "path") ?? GetProp(el, "d") ?? GetProp(el, "svgpath"))?.Str;
+        var viewBoxRaw = GetProp(el, "viewbox")?.Str;
+        var strokeWidthProp = GetProp(el, "strokewidth");
+        var fillSvgProp = GetProp(el, "fill");
         var onClickRaw = GetProp(el, "onclick")?.Str;
         var onSubmitRaw = GetProp(el, "onsubmit")?.Str;
         var onCloseRaw = GetProp(el, "onclose")?.Str;
@@ -430,6 +434,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var placeholderCs = placeholderRaw is not null ? compiler.CompileInterpolation(placeholderRaw, activeScope, el.Line) : "null";
         var srcCs = srcRaw is not null ? compiler.CompileInterpolation(srcRaw, activeScope, el.Line) : "null";
         var fitCs = fitRaw is not null ? Quote(fitRaw) : "null";
+        var svgPathCs = svgPathRaw is not null ? compiler.CompileInterpolation(svgPathRaw, activeScope, el.Line) : "null";
+        var viewBoxCs = viewBoxRaw is not null ? Quote(viewBoxRaw) : "null";
+        var strokeWidthCs = strokeWidthProp is { Kind: JKind.Number } ? FmtFloat(strokeWidthProp.Num) : "null";
+        var fillSvgCs = fillSvgProp is { Kind: JKind.Bool } ? (fillSvgProp.BoolVal ? "true" : "false") : "null";
 
         string onClickCs = "null", onClickAsyncCs = "null";
         if (!string.IsNullOrWhiteSpace(onClickRaw))
@@ -572,6 +580,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    Placeholder = {placeholderCs},");
         sb.AppendLine($"{pad}    Src = {srcCs},");
         sb.AppendLine($"{pad}    Fit = {fitCs},");
+        if (svgPathRaw is not null) sb.AppendLine($"{pad}    SvgPath = {svgPathCs},");
+        if (viewBoxRaw is not null) sb.AppendLine($"{pad}    ViewBox = {viewBoxCs},");
+        if (strokeWidthProp is not null) sb.AppendLine($"{pad}    StrokeWidth = {strokeWidthCs},");
+        if (fillSvgProp is not null) sb.AppendLine($"{pad}    FillSvg = {fillSvgCs},");
         sb.AppendLine($"{pad}    Columns = {colsVal},");
         if (tableColsCs is not null) sb.AppendLine($"{pad}    TableColumns = {tableColsCs},");
         if (tl == "table") sb.AppendLine($"{pad}    TableItems = {tableItemsCs},");
@@ -860,10 +872,11 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         }
 
         string? type = null, modelType = null, id = null, classAttr = null, key = null, ifExpr = null, forExpr = null;
-        string? text = null, label = null, placeholder = null, bind = null, src = null, fit = null, onClick = null, onSubmit = null, onClose = null, disabled = null, errorText = null;
+        string? text = null, label = null, placeholder = null, bind = null, src = null, fit = null, svgPath = null, viewBox = null, onClick = null, onSubmit = null, onClose = null, disabled = null, errorText = null;
         string? items = null, rowKey = null, sortBy = null, sortDir = null, selectedRow = null, onSort = null, onRowClick = null;
         string? onDrop = null, draggable = null, dragData = null, tooltip = null, role = null, ariaLabel = null;
-        double? min = null, max = null, step = null, itemHeight = null, headerHeight = null;
+        double? min = null, max = null, step = null, itemHeight = null, headerHeight = null, strokeWidth = null;
+        bool? fillSvg = null;
         int? columns = null, overscan = null;
         JVal? optionsVal = null, tableColumnsVal = null, contextMenuVal = null, shortcutsVal = null;
         JVal? style = null, hoverStyle = null, pressedStyle = null, focusStyle = null, smStyle = null, mdStyle = null, lgStyle = null, children = null;
@@ -890,6 +903,12 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "bind": bind = v.Str; break;
                 case "src": src = v.Str; break;
                 case "fit": fit = v.Str; break;
+                case "path":
+                case "d":
+                case "svgpath": svgPath = v.Str; break;
+                case "viewbox": viewBox = v.Str; break;
+                case "strokewidth": strokeWidth = v.Num; break;
+                case "fill": fillSvg = v.BoolVal; break;
                 case "columns":
                     if (v.Kind == JKind.Array) tableColumnsVal = v;
                     else columns = Math.Max(1, (int)Math.Round(v.Num));
@@ -966,6 +985,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         if (bind is not null) sb.AppendLine($"{inner}Bind = {Quote(bind)},");
         if (src is not null) sb.AppendLine($"{inner}Src = {Quote(src)},");
         if (fit is not null) sb.AppendLine($"{inner}Fit = {Quote(fit)},");
+        if (svgPath is not null) sb.AppendLine($"{inner}SvgPath = {Quote(svgPath)},");
+        if (viewBox is not null) sb.AppendLine($"{inner}ViewBox = {Quote(viewBox)},");
+        if (strokeWidth.HasValue) sb.AppendLine($"{inner}StrokeWidth = {FmtFloat(strokeWidth.Value)},");
+        if (fillSvg.HasValue) sb.AppendLine($"{inner}FillSvg = {(fillSvg.Value ? "true" : "false")},");
         if (columns.HasValue) sb.AppendLine($"{inner}Columns = {columns.Value},");
         var tplTableCols = EmitTableColumns(tableColumnsVal);
         if (tplTableCols is not null) sb.AppendLine($"{inner}TableColumns = {tplTableCols},");
@@ -1115,6 +1138,13 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "textalign": sb.AppendLine($"{inner}TextAlign = {EmitTextAlign(v.Str)},"); break;
                 case "fontfamily": sb.AppendLine($"{inner}FontFamily = {Quote(v.Str ?? "")},"); break;
                 case "opacity": sb.AppendLine($"{inner}Opacity = {FmtFloat(v.Num)},"); break;
+                case "scale": sb.AppendLine($"{inner}Scale = {FmtFloat(v.Num)},"); break;
+                case "rotate": sb.AppendLine($"{inner}Rotate = {FmtFloat(v.Num)},"); break;
+                case "translatex": sb.AppendLine($"{inner}TranslateX = {FmtFloat(v.Num)},"); break;
+                case "translatey": sb.AppendLine($"{inner}TranslateY = {FmtFloat(v.Num)},"); break;
+                case "animation":
+                    EmitAnimation(v, inner, sb);
+                    break;
                 case "shadow":
                 case "boxshadow":
                     EmitShadow(v, inner, sb, dynamicProps);
@@ -1136,6 +1166,37 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         }
 
         sb.Append($"{pad}}}");
+    }
+
+    private static void EmitAnimation(JVal v, string inner, StringBuilder sb)
+    {
+        if (v.Kind == JKind.String && !string.IsNullOrWhiteSpace(v.Str))
+        {
+            sb.AppendLine($"{inner}Animation = KeyframeAnimation.ParseOrNull({Quote(v.Str!)}),");
+            return;
+        }
+        if (v.Kind == JKind.Object && v.Props is not null)
+        {
+            string name = string.Empty;
+            double dur = 600.0;
+            bool? loop = null;
+            string easing = "easeOut";
+            foreach (var (pk, pv) in v.Props)
+            {
+                switch (pk.ToLowerInvariant())
+                {
+                    case "name": name = pv.Str ?? string.Empty; break;
+                    case "duration": dur = Math.Max(16.0, pv.Num); break;
+                    case "loop": loop = pv.BoolVal; break;
+                    case "easing": easing = pv.Str ?? easing; break;
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                var isLoop = loop ?? name.ToLowerInvariant() is "spin" or "pulse" or "bounce";
+                sb.AppendLine($"{inner}Animation = new KeyframeAnimation({Quote(name)}, {FmtFloat(dur)}, {(isLoop ? "true" : "false")}, {Quote(easing)}),");
+            }
+        }
     }
 
     private static void EmitShadow(JVal v, string inner, StringBuilder sb, List<(string K, string V)>? dynamicProps)

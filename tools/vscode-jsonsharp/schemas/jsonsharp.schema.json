@@ -33,6 +33,7 @@
             "Slider",
             "Select",
             "Image",
+            "Svg",
             "Modal",
             "ScrollView",
             "VirtualList",
@@ -101,6 +102,22 @@
             "fill"
           ],
           "description": "Aspect ratio fit mode for Image widget."
+        },
+        "path": {
+          "type": "string",
+          "description": "SVG path data (\u0027d\u0027) for vector Svg widget."
+        },
+        "viewBox": {
+          "type": "string",
+          "description": "SVG viewBox (e.g. \u00270 0 24 24\u0027)."
+        },
+        "strokeWidth": {
+          "type": "number",
+          "description": "Stroke width for outlined Svg paths."
+        },
+        "fill": {
+          "type": "boolean",
+          "description": "Whether to fill the Svg path (defaults to true unless strokeWidth is set)."
         },
         "columns": {
           "description": "Column count (integer) for Grid, or array of column definitions { key, header, width, flex, sortable, align } for Table.",
@@ -533,6 +550,53 @@
               "pattern": "\\{\\{.*\\}\\}"
             }
           ]
+        },
+        "scale": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "rotate": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "translateX": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "translateY": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "animation": {
+          "description": "Keyframe animation preset (\u0027spin\u0027, \u0027pulse\u0027, \u0027bounce\u0027, \u0027fadeIn\u0027, \u0027scaleIn\u0027, \u0027slideUp\u0027) or { name, duration, loop, easing }."
         },
         "shadow": {
           "description": "Drop shadow object { x, y, blur, color } or string \u00270 4 14 @shadow\u0027."

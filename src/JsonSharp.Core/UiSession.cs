@@ -400,38 +400,48 @@ public sealed class UiSession : IDisposable
     private void ApplyAnimations(UiNode node)
     {
         var effective = node.ResolveEffectiveStyle();
+        UiStyle? animated = null;
+
         if (effective.Transitions is { Count: > 0 } tr)
         {
-            var animated = effective;
+            var cur = effective;
             if (tr.TryGetValue("background", out var bgMs) && effective.Background.HasValue)
             {
-                animated = animated with { Background = _animator.AnimateColor(node.NodeId, "background", effective.Background.Value, bgMs) };
+                cur = cur with { Background = _animator.AnimateColor(node.NodeId, "background", effective.Background.Value, bgMs) };
             }
             if (tr.TryGetValue("color", out var colMs) && effective.Color.HasValue)
             {
-                animated = animated with { Color = _animator.AnimateColor(node.NodeId, "color", effective.Color.Value, colMs) };
+                cur = cur with { Color = _animator.AnimateColor(node.NodeId, "color", effective.Color.Value, colMs) };
             }
             if (tr.TryGetValue("opacity", out var opMs))
             {
                 var targetOp = effective.Opacity ?? 1f;
-                animated = animated with { Opacity = _animator.AnimateFloat(node.NodeId, "opacity", targetOp, opMs) };
+                cur = cur with { Opacity = _animator.AnimateFloat(node.NodeId, "opacity", targetOp, opMs) };
             }
             if (tr.TryGetValue("borderradius", out var radMs) && effective.BorderRadius.HasValue)
             {
-                animated = animated with { BorderRadius = _animator.AnimateFloat(node.NodeId, "borderradius", effective.BorderRadius.Value, radMs) };
+                cur = cur with { BorderRadius = _animator.AnimateFloat(node.NodeId, "borderradius", effective.BorderRadius.Value, radMs) };
             }
             if (tr.TryGetValue("width", out var wMs) && effective.Width.HasValue && !effective.Width.Value.IsAuto)
             {
                 var targetW = effective.Width.Value;
-                var cur = _animator.AnimateFloat(node.NodeId, "width", targetW.Value, wMs);
-                animated = animated with { Width = new Length(cur, targetW.Unit) };
+                var w = _animator.AnimateFloat(node.NodeId, "width", targetW.Value, wMs);
+                cur = cur with { Width = new Length(w, targetW.Unit) };
             }
-            node.AnimatedStyle = animated;
+            if (tr.TryGetValue("scale", out var scMs))
+            {
+                var targetSc = effective.Scale ?? 1f;
+                cur = cur with { Scale = _animator.AnimateFloat(node.NodeId, "scale", targetSc, scMs) };
+            }
+            animated = cur;
         }
-        else
+
+        if (effective.Animation is not null)
         {
-            node.AnimatedStyle = null;
+            animated = _animator.EvaluateKeyframe(node.NodeId, effective.Animation, animated ?? effective);
         }
+
+        node.AnimatedStyle = animated;
 
         if (node.IsToggle)
         {

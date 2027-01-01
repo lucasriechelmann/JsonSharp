@@ -26,10 +26,38 @@ public sealed class TransitionAnimator
         public bool Done => Elapsed >= Duration;
     }
 
+    private sealed class KeyframeClock
+    {
+        public float Elapsed { get; set; }
+        public float Duration { get; set; }
+        public bool Loop { get; set; }
+        public bool Done => !Loop && Elapsed >= Duration;
+        public float Normalized => Duration <= 0.0001f ? 1f : (Loop ? (Elapsed % Duration) / Duration : Math.Clamp(Elapsed / Duration, 0f, 1f));
+    }
+
     private readonly Dictionary<(string NodeId, string Prop), ActiveTrack<UiColor>> _colorTracks = new();
     private readonly Dictionary<(string NodeId, string Prop), ActiveTrack<float>> _floatTracks = new();
+    private readonly Dictionary<(string NodeId, string AnimName), KeyframeClock> _keyframeClocks = new();
 
-    public bool HasActiveAnimations => _colorTracks.Count > 0 || _floatTracks.Count > 0;
+    public bool HasActiveAnimations => _colorTracks.Count > 0 || _floatTracks.Count > 0 || _keyframeClocks.Values.Any(c => !c.Done);
+
+    public UiStyle EvaluateKeyframe(string nodeId, KeyframeAnimation anim, UiStyle baseStyle)
+    {
+        var key = (nodeId, anim.Name);
+        var durationSec = MathF.Max(0.016f, anim.DurationMs / 1000f);
+        if (!_keyframeClocks.TryGetValue(key, out var clock))
+        {
+            clock = new KeyframeClock { Elapsed = 0f, Duration = durationSec, Loop = anim.Loop };
+            _keyframeClocks[key] = clock;
+        }
+        else
+        {
+            clock.Duration = durationSec;
+            clock.Loop = anim.Loop;
+        }
+
+        return anim.ApplyAt(baseStyle, clock.Normalized);
+    }
 
     public UiColor AnimateColor(string nodeId, string prop, UiColor target, float durationMs)
     {
@@ -107,6 +135,18 @@ public sealed class TransitionAnimator
                 anyRunning = true;
                 if (kv.Key.Prop is "width" or "height")
                     layoutAffected = true;
+            }
+        }
+
+        foreach (var kv in _keyframeClocks)
+        {
+            var clock = kv.Value;
+            if (!clock.Done)
+            {
+                clock.Elapsed += deltaSeconds;
+                if (!clock.Loop && clock.Elapsed > clock.Duration)
+                    clock.Elapsed = clock.Duration;
+                anyRunning = true;
             }
         }
 

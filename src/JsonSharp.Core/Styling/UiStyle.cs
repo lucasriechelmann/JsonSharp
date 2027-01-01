@@ -30,8 +30,13 @@ public sealed record UiStyle
     public TextAlign? TextAlign { get; init; }
     public string? FontFamily { get; init; }
     public float? Opacity { get; init; }
+    public float? Scale { get; init; }
+    public float? Rotate { get; init; }
+    public float? TranslateX { get; init; }
+    public float? TranslateY { get; init; }
     public BoxShadow? Shadow { get; init; }
     public IReadOnlyDictionary<string, float>? Transitions { get; init; }
+    public KeyframeAnimation? Animation { get; init; }
 
     public UiStyle Merge(UiStyle? overlay)
     {
@@ -62,8 +67,13 @@ public sealed record UiStyle
             TextAlign = overlay.TextAlign ?? TextAlign,
             FontFamily = overlay.FontFamily ?? FontFamily,
             Opacity = overlay.Opacity ?? Opacity,
+            Scale = overlay.Scale ?? Scale,
+            Rotate = overlay.Rotate ?? Rotate,
+            TranslateX = overlay.TranslateX ?? TranslateX,
+            TranslateY = overlay.TranslateY ?? TranslateY,
             Shadow = overlay.Shadow ?? Shadow,
             Transitions = overlay.Transitions ?? Transitions,
+            Animation = overlay.Animation ?? Animation,
         };
     }
 

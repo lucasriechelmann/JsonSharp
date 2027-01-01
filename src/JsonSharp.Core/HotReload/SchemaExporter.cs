@@ -113,6 +113,14 @@ public static class SchemaExporter
                 },
                 ["fontFamily"] = new JsonObject { ["type"] = "string" },
                 ["opacity"] = numberOrExpr.DeepClone(),
+                ["scale"] = numberOrExpr.DeepClone(),
+                ["rotate"] = numberOrExpr.DeepClone(),
+                ["translateX"] = numberOrExpr.DeepClone(),
+                ["translateY"] = numberOrExpr.DeepClone(),
+                ["animation"] = new JsonObject
+                {
+                    ["description"] = "Keyframe animation preset ('spin', 'pulse', 'bounce', 'fadeIn', 'scaleIn', 'slideUp') or { name, duration, loop, easing }."
+                },
                 ["shadow"] = new JsonObject
                 {
                     ["description"] = "Drop shadow object { x, y, blur, color } or string '0 4 14 @shadow'."
@@ -158,6 +166,10 @@ public static class SchemaExporter
                 ["bind"] = new JsonObject { ["type"] = "string", ["description"] = "Two-way state binding path for TextInput, Toggle, or Slider." },
                 ["src"] = new JsonObject { ["type"] = "string", ["description"] = "Image file path (relative to Views directory or absolute) for Image widget." },
                 ["fit"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("contain", "cover", "fill"), ["description"] = "Aspect ratio fit mode for Image widget." },
+                ["path"] = new JsonObject { ["type"] = "string", ["description"] = "SVG path data ('d') for vector Svg widget." },
+                ["viewBox"] = new JsonObject { ["type"] = "string", ["description"] = "SVG viewBox (e.g. '0 0 24 24')." },
+                ["strokeWidth"] = new JsonObject { ["type"] = "number", ["description"] = "Stroke width for outlined Svg paths." },
+                ["fill"] = new JsonObject { ["type"] = "boolean", ["description"] = "Whether to fill the Svg path (defaults to true unless strokeWidth is set)." },
                 ["columns"] = new JsonObject
                 {
                     ["description"] = "Column count (integer) for Grid, or array of column definitions { key, header, width, flex, sortable, align } for Table.",

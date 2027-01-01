@@ -213,6 +213,7 @@
     <button class="palette-btn" data-widget="Toggle">+ Toggle</button>
     <button class="palette-btn" data-widget="Slider">+ Slider</button>
     <button class="palette-btn" data-widget="Image">+ Image</button>
+    <button class="palette-btn" data-widget="Svg">+ Svg</button>
     <button class="palette-btn" data-widget="VirtualList">+ VirtualList</button>
     <button class="palette-btn" data-widget="Table">+ Table</button>
     <span id="customPaletteSlot" style="display:contents;"></span>
@@ -567,6 +568,7 @@
     Toggle: { type: 'Toggle', bind: 'isEnabled', label: 'Toggle', style: { background: '@accent', borderColor: '@surfaceAlt', color: '@text' } },
     Slider: { type: 'Slider', bind: 'sliderValue', min: 0, max: 100, step: 1, style: { width: 150, background: '@accent', borderColor: '@surfaceAlt' } },
     Image: { type: 'Image', src: 'Assets/jsonsharp-logo.png', fit: 'contain', style: { width: 48, height: 48, borderRadius: 8 } },
+    Svg: { type: 'Svg', path: 'M12 2L15 8L22 9L17 14L18 21L12 18L6 21L7 14L2 9L9 8Z', viewBox: '0 0 24 24', style: { width: 24, height: 24, color: '@accent' } },
     VirtualList: { type: 'VirtualList', itemHeight: 40, overscan: 3, style: { flex: 1, gap: 6, padding: 8 }, children: [] },
     Table: {
       type: 'Table',

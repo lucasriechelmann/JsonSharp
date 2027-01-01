@@ -284,6 +284,10 @@ public sealed class TreeReconciler
             Bind = template.Bind,
             Src = template.Src is not null ? ExpressionEvaluator.Interpolate(template.Src, rootState, activeScope) : null,
             Fit = template.Fit,
+            SvgPath = template.SvgPath is not null ? ExpressionEvaluator.Interpolate(template.SvgPath, rootState, activeScope) : null,
+            ViewBox = template.ViewBox,
+            StrokeWidth = template.StrokeWidth,
+            FillSvg = template.FillSvg,
             Columns = template.Columns ?? 2,
             TableColumns = template.TableColumns,
             TableItems = tableItems,
@@ -456,13 +460,21 @@ public sealed class TreeReconciler
             !string.Equals(prev.Label, next.Label, StringComparison.Ordinal) ||
             !string.Equals(prev.Placeholder, next.Placeholder, StringComparison.Ordinal) ||
             !string.Equals(prev.Src, next.Src, StringComparison.Ordinal) ||
-            !string.Equals(prev.Fit, next.Fit, StringComparison.Ordinal))
+            !string.Equals(prev.Fit, next.Fit, StringComparison.Ordinal) ||
+            !string.Equals(prev.SvgPath, next.SvgPath, StringComparison.Ordinal) ||
+            !string.Equals(prev.ViewBox, next.ViewBox, StringComparison.Ordinal) ||
+            prev.StrokeWidth != next.StrokeWidth ||
+            prev.FillSvg != next.FillSvg)
         {
             prev.Text = next.Text;
             prev.Label = next.Label;
             prev.Placeholder = next.Placeholder;
             prev.Src = next.Src;
             prev.Fit = next.Fit;
+            prev.SvgPath = next.SvgPath;
+            prev.ViewBox = next.ViewBox;
+            prev.StrokeWidth = next.StrokeWidth;
+            prev.FillSvg = next.FillSvg;
             if (prev.IsTextInput)
             {
                 var len = (prev.Text ?? string.Empty).Length;

@@ -55,8 +55,19 @@
           "ariaLabel": "Tasks Board",
           "tooltip": "Open Tasks Board (Ctrl+1)",
           "class": "nav-item {{activePage == 'tasks' ? 'nav-item-active' : ''}}",
-          "label": "Tasks ({{activeCount}})",
-          "onClick": "Navigate('tasks')"
+          "style": { "justify": "start", "gap": 10 },
+          "onClick": "Navigate('tasks')",
+          "children": [
+            {
+              "type": "Svg",
+              "path": "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
+              "viewBox": "0 0 24 24",
+              "strokeWidth": 2,
+              "fill": false,
+              "style": { "width": 15, "height": 15, "color": "{{activePage == 'tasks' ? '@accentText' : '@muted'}}" }
+            },
+            { "type": "Text", "text": "Tasks ({{activeCount}})", "style": { "fontSize": 14, "fontWeight": "{{activePage == 'tasks' ? 'bold' : 'medium'}}", "color": "{{activePage == 'tasks' ? '@accentText' : '@muted'}}" } }
+          ]
         },
         {
           "type": "Button",
@@ -64,8 +75,19 @@
           "ariaLabel": "Data Explorer",
           "tooltip": "Open 5,000-row DataTable (Ctrl+2)",
           "class": "nav-item {{activePage == 'data' ? 'nav-item-active' : ''}}",
-          "label": "Data (5k)",
-          "onClick": "Navigate('data')"
+          "style": { "justify": "start", "gap": 10 },
+          "onClick": "Navigate('data')",
+          "children": [
+            {
+              "type": "Svg",
+              "path": "M3 3h18v18H3V3zm0 6h18M3 15h18M9 3v18",
+              "viewBox": "0 0 24 24",
+              "strokeWidth": 2,
+              "fill": false,
+              "style": { "width": 15, "height": 15, "color": "{{activePage == 'data' ? '@accentText' : '@muted'}}" }
+            },
+            { "type": "Text", "text": "Data (5k)", "style": { "fontSize": 14, "fontWeight": "{{activePage == 'data' ? 'bold' : 'medium'}}", "color": "{{activePage == 'data' ? '@accentText' : '@muted'}}" } }
+          ]
         },
         {
           "type": "Button",
@@ -73,8 +95,19 @@
           "ariaLabel": "Appearance and Settings",
           "tooltip": "Open Settings (Ctrl+3)",
           "class": "nav-item {{activePage == 'settings' ? 'nav-item-active' : ''}}",
-          "label": "Settings",
-          "onClick": "Navigate('settings')"
+          "style": { "justify": "start", "gap": 10 },
+          "onClick": "Navigate('settings')",
+          "children": [
+            {
+              "type": "Svg",
+              "path": "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-2.1l1.6-1.2-1.6-2.8-1.9.4a6.9 6.9 0 0 0-1.5-.9L15.6 6.5h-3.2l-.4 1.9a6.9 6.9 0 0 0-1.5.9l-1.9-.4-1.6 2.8 1.6 1.2a6.6 6.6 0 0 0 0 1.8l-1.6 1.2 1.6 2.8 1.9-.4c.5.4 1 .7 1.5.9l.4 1.9h3.2l.4-1.9c.5-.2 1-.5 1.5-.9l1.9.4 1.6-2.8-1.6-1.2a6.6 6.6 0 0 0 0-1.8z",
+              "viewBox": "0 0 24 24",
+              "strokeWidth": 1.8,
+              "fill": false,
+              "style": { "width": 15, "height": 15, "color": "{{activePage == 'settings' ? '@accentText' : '@muted'}}" }
+            },
+            { "type": "Text", "text": "Settings", "style": { "fontSize": 14, "fontWeight": "{{activePage == 'settings' ? 'bold' : 'medium'}}", "color": "{{activePage == 'settings' ? '@accentText' : '@muted'}}" } }
+          ]
         },
 
         { "type": "Spacer" },
@@ -127,6 +160,7 @@
         {
           "type": "Column",
           "class": "modal-dialog",
+          "style": { "animation": "scaleIn 200ms" },
           "children": [
             {
               "type": "Row",
@@ -142,7 +176,7 @@
                   "type": "Column",
                   "style": { "gap": 2 },
                   "children": [
-                    { "type": "Text", "class": "title", "text": "JsonSharp v0.9" },
+                    { "type": "Text", "class": "title", "text": "JsonSharp v0.10" },
                     { "type": "Text", "class": "subtitle", "text": "Declarative JSONC UI Framework for .NET 11" }
                   ]
                 }
@@ -181,7 +215,7 @@
         {
           "type": "Column",
           "class": "modal-dialog",
-          "style": { "width": 480, "padding": 18, "gap": 10 },
+          "style": { "width": 480, "padding": 18, "gap": 10, "animation": "scaleIn 180ms" },
           "children": [
             {
               "type": "Row",

@@ -14,6 +14,10 @@ public sealed class UiNode
     public string? Bind { get; set; }
     public string? Src { get; set; }
     public string? Fit { get; set; }
+    public string? SvgPath { get; set; }
+    public string? ViewBox { get; set; }
+    public float? StrokeWidth { get; set; }
+    public bool? FillSvg { get; set; }
     public int Columns { get; set; } = 2;
     public IReadOnlyList<TableColumn> TableColumns { get; set; } = [];
     public IReadOnlyList<object?> TableItems { get; set; } = [];

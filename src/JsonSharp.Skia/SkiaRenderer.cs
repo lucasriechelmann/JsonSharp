@@ -11,6 +11,8 @@ public sealed class SkiaRenderer : IDisposable
 {
     private readonly SkiaTextMeasurer _textMeasurer;
     private readonly ConcurrentDictionary<string, SKImage?> _imageCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SKPath?> _svgCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ICustomSkiaWidget> _customWidgets = new(StringComparer.OrdinalIgnoreCase);
 
     public string? BaseDirectory { get; set; }
 
@@ -18,6 +20,18 @@ public sealed class SkiaRenderer : IDisposable
     {
         _textMeasurer = textMeasurer;
     }
+
+    public void RegisterWidget(string typeName, ICustomSkiaWidget widget)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(typeName);
+        ArgumentNullException.ThrowIfNull(widget);
+        _customWidgets[typeName] = widget;
+    }
+
+    public void RegisterWidget(string typeName, Action<CustomWidgetRenderContext> draw) =>
+        RegisterWidget(typeName, new DelegateSkiaWidget(draw));
+
+    public bool HasCustomWidget(string typeName) => _customWidgets.ContainsKey(typeName);
 
     public void Render(
         SKCanvas canvas,
@@ -119,6 +133,58 @@ public sealed class SkiaRenderer : IDisposable
         var bounds = node.Bounds;
         var rect = new SKRect(bounds.X, bounds.Y, bounds.Right, bounds.Bottom);
         var radius = style.BorderRadius ?? (type is "button" or "textinput" ? 8f : 0f);
+
+        var scale = style.Scale ?? 1f;
+        var rotate = style.Rotate ?? 0f;
+        var tx = style.TranslateX ?? 0f;
+        var ty = style.TranslateY ?? 0f;
+        var hasTransform = MathF.Abs(scale - 1f) > 0.0005f || MathF.Abs(rotate) > 0.01f || MathF.Abs(tx) > 0.01f || MathF.Abs(ty) > 0.01f;
+        int transformSave = hasTransform ? canvas.Save() : 0;
+        if (hasTransform)
+        {
+            canvas.Translate(rect.MidX + tx, rect.MidY + ty);
+            if (MathF.Abs(rotate) > 0.01f)
+                canvas.RotateDegrees(rotate);
+            if (MathF.Abs(scale - 1f) > 0.0005f)
+                canvas.Scale(scale, scale);
+            canvas.Translate(-rect.MidX, -rect.MidY);
+        }
+
+        try
+        {
+            RenderNodeCore(canvas, node, type, rect, style, radius, opacity, caretVisible, deferredModals, deferredDropdowns, deferredErrors);
+        }
+        finally
+        {
+            if (hasTransform)
+                canvas.RestoreToCount(transformSave);
+        }
+    }
+
+    private void RenderNodeCore(
+        SKCanvas canvas,
+        UiNode node,
+        string type,
+        SKRect rect,
+        UiStyle style,
+        float radius,
+        float opacity,
+        bool caretVisible,
+        List<UiNode> deferredModals,
+        List<UiNode> deferredDropdowns,
+        List<UiNode> deferredErrors)
+    {
+        if (_customWidgets.TryGetValue(node.Type, out var customWidget))
+        {
+            customWidget.Render(new CustomWidgetRenderContext(canvas, node, rect, style, opacity, _textMeasurer));
+            return;
+        }
+
+        if (type == "svg")
+        {
+            DrawSvg(canvas, node, rect, style, opacity);
+            return;
+        }
 
         if (type == "toggle")
         {
@@ -1227,6 +1293,83 @@ public sealed class SkiaRenderer : IDisposable
         }
     }
 
+    private void DrawSvg(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        if (string.IsNullOrWhiteSpace(node.SvgPath) || rect.Width <= 0.5f || rect.Height <= 0.5f)
+            return;
+
+        var path = _svgCache.GetOrAdd(node.SvgPath!, static d =>
+        {
+            try { return SKPath.ParseSvgPathData(d); }
+            catch { return null; }
+        });
+        if (path is null)
+            return;
+
+        var vb = ParseViewBox(node.ViewBox, path.TightBounds);
+        if (vb.Width <= 0.001f || vb.Height <= 0.001f)
+            return;
+
+        var scale = MathF.Min(rect.Width / vb.Width, rect.Height / vb.Height);
+        var drawW = vb.Width * scale;
+        var drawH = vb.Height * scale;
+        var offsetX = rect.Left + (rect.Width - drawW) / 2f;
+        var offsetY = rect.Top + (rect.Height - drawH) / 2f;
+
+        var col = style.Color ?? UiColor.White;
+        var useFill = node.FillSvg ?? !node.StrokeWidth.HasValue;
+
+        int save = canvas.Save();
+        canvas.Translate(offsetX, offsetY);
+        canvas.Scale(scale, scale);
+        canvas.Translate(-vb.Left, -vb.Top);
+
+        if (useFill)
+        {
+            using var fillPaint = new SKPaint
+            {
+                Color = ToSkColor(col, opacity),
+                Style = SKPaintStyle.Fill,
+                IsAntialias = true
+            };
+            canvas.DrawPath(path, fillPaint);
+        }
+
+        if (node.StrokeWidth.HasValue && node.StrokeWidth.Value > 0f)
+        {
+            using var strokePaint = new SKPaint
+            {
+                Color = ToSkColor(col, opacity),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = node.StrokeWidth.Value,
+                StrokeCap = SKStrokeCap.Round,
+                StrokeJoin = SKStrokeJoin.Round,
+                IsAntialias = true
+            };
+            canvas.DrawPath(path, strokePaint);
+        }
+
+        canvas.RestoreToCount(save);
+    }
+
+    private static SKRect ParseViewBox(string? viewBox, SKRect fallback)
+    {
+        if (!string.IsNullOrWhiteSpace(viewBox))
+        {
+            var parts = viewBox.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length == 4 &&
+                float.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
+                float.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y) &&
+                float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var w) &&
+                float.TryParse(parts[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h) &&
+                w > 0f && h > 0f)
+            {
+                return new SKRect(x, y, x + w, y + h);
+            }
+        }
+        return fallback.Width > 0.001f && fallback.Height > 0.001f ? fallback : new SKRect(0, 0, 24, 24);
+    }
+
     private void DrawImage(SKCanvas canvas, UiNode node, SKRect rect, float radius, float opacity)
     {
         var img = LoadImage(node.Src);
@@ -1321,6 +1464,9 @@ public sealed class SkiaRenderer : IDisposable
         foreach (var img in _imageCache.Values)
             img?.Dispose();
         _imageCache.Clear();
+        foreach (var path in _svgCache.Values)
+            path?.Dispose();
+        _svgCache.Clear();
     }
 
     private static SKColor ToSkColor(UiColor c, float opacity)
