@@ -74,6 +74,14 @@ public static class JsonMarkupParser
         string? onClose = null;
         string? onSort = null;
         string? onRowClick = null;
+        string? onDrop = null;
+        string? draggableExpr = null;
+        string? dragData = null;
+        string? tooltip = null;
+        List<ContextMenuItem>? contextMenu = null;
+        Dictionary<string, string>? shortcuts = null;
+        string? role = null;
+        string? ariaLabel = null;
         string? disabledExpr = null;
         string? errorText = null;
         ValidationRules? validation = null;
@@ -189,6 +197,37 @@ public static class JsonMarkupParser
                     break;
                 case "onrowclick":
                     onRowClick = ExpectString(prop.Value, propPath);
+                    break;
+                case "ondrop":
+                    onDrop = ExpectString(prop.Value, propPath);
+                    break;
+                case "draggable":
+                    draggableExpr = prop.Value.ValueKind switch
+                    {
+                        JsonValueKind.True => "true",
+                        JsonValueKind.False => "false",
+                        JsonValueKind.String => prop.Value.GetString(),
+                        _ => throw new MarkupParseException($"Expected boolean or expression string for '{propPath}'.", propPath)
+                    };
+                    break;
+                case "dragdata":
+                    dragData = ExpectStringOrNumber(prop.Value, propPath);
+                    break;
+                case "tooltip":
+                    tooltip = ExpectString(prop.Value, propPath);
+                    break;
+                case "contextmenu":
+                    contextMenu = ParseContextMenu(prop.Value, propPath);
+                    break;
+                case "shortcuts":
+                    shortcuts = ParseShortcuts(prop.Value, propPath);
+                    break;
+                case "role":
+                    role = ExpectString(prop.Value, propPath);
+                    break;
+                case "arialabel":
+                case "aria-label":
+                    ariaLabel = ExpectString(prop.Value, propPath);
                     break;
                 case "options":
                     options = ParseSelectOptions(prop.Value, propPath);
@@ -327,6 +366,14 @@ public static class JsonMarkupParser
             OnClose = onClose,
             OnSort = onSort,
             OnRowClick = onRowClick,
+            OnDrop = onDrop,
+            Draggable = draggableExpr,
+            DragData = dragData,
+            Tooltip = tooltip,
+            ContextMenu = contextMenu ?? [],
+            Shortcuts = shortcuts,
+            Role = role,
+            AriaLabel = ariaLabel,
             Disabled = disabledExpr,
             ErrorText = errorText,
             Validation = validation is { HasAnyRule: true } ? validation : null,
@@ -758,6 +805,58 @@ public static class JsonMarkupParser
             "bold" or "700" => FontWeight.Bold,
             _ => throw new MarkupParseException($"Invalid fontWeight '{s}' at '{path}'.", path)
         };
+    }
+
+    private static List<ContextMenuItem> ParseContextMenu(JsonElement el, string path)
+    {
+        if (el.ValueKind != JsonValueKind.Array)
+            throw new MarkupParseException($"Expected array for '{path}'.", path);
+
+        var items = new List<ContextMenuItem>();
+        int idx = 0;
+        foreach (var item in el.EnumerateArray())
+        {
+            var p = $"{path}[{idx++}]";
+            if (item.ValueKind != JsonValueKind.Object)
+                throw new MarkupParseException($"Expected object for context menu item at '{p}'.", p);
+
+            string label = string.Empty;
+            string? onClick = null;
+            bool danger = false;
+            bool separator = false;
+
+            foreach (var prop in item.EnumerateObject())
+            {
+                var pp = $"{p}.{prop.Name}";
+                switch (prop.Name.ToLowerInvariant())
+                {
+                    case "label":
+                    case "text": label = ExpectString(prop.Value, pp); break;
+                    case "onclick": onClick = ExpectString(prop.Value, pp); break;
+                    case "danger": danger = prop.Value.ValueKind == JsonValueKind.True; break;
+                    case "separator": separator = prop.Value.ValueKind == JsonValueKind.True; break;
+                }
+            }
+
+            items.Add(new ContextMenuItem(label, onClick, danger, separator));
+        }
+
+        return items;
+    }
+
+    private static Dictionary<string, string> ParseShortcuts(JsonElement el, string path)
+    {
+        if (el.ValueKind != JsonValueKind.Object)
+            throw new MarkupParseException($"Expected object mapping shortcut chords to actions at '{path}'.", path);
+
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var prop in el.EnumerateObject())
+        {
+            var normalized = ShortcutNormalizer.Normalize(prop.Name);
+            if (!string.IsNullOrEmpty(normalized))
+                map[normalized] = ExpectString(prop.Value, $"{path}.{prop.Name}");
+        }
+        return map;
     }
 
     private static List<TableColumn> ParseTableColumns(JsonElement el, string path)

@@ -33,6 +33,14 @@ public sealed class UiNode
     public string? OnClose { get; set; }
     public string? OnSort { get; set; }
     public string? OnRowClick { get; set; }
+    public string? OnDrop { get; set; }
+    public bool IsDraggable { get; set; }
+    public string? DragData { get; set; }
+    public string? Tooltip { get; set; }
+    public IReadOnlyList<ContextMenuItem> ContextMenu { get; set; } = [];
+    public IReadOnlyDictionary<string, string>? Shortcuts { get; set; }
+    public string? Role { get; set; }
+    public string? AriaLabel { get; set; }
     public bool IsDisabled { get; set; }
     public bool IsBusy { get; set; }
     public ValidationRules? Validation { get; set; }
@@ -54,6 +62,8 @@ public sealed class UiNode
     public Func<Task>? CompiledOnCloseAsync { get; set; }
     public Action<string>? CompiledOnSort { get; set; }
     public Action<object?>? CompiledOnRowClick { get; set; }
+    public Action<string>? CompiledOnDrop { get; set; }
+    public IReadOnlyDictionary<string, Action>? CompiledShortcuts { get; set; }
     public Action<object?>? CompiledBindSetter { get; set; }
 
     public IReadOnlyDictionary<string, object?> Scope { get; set; } = EmptyScope;
@@ -72,6 +82,7 @@ public sealed class UiNode
     public bool IsHovered { get; set; }
     public bool IsPressed { get; set; }
     public bool IsFocused { get; set; }
+    public bool IsDropHovered { get; set; }
     public bool IsDropdownOpen { get; set; }
     public int HoveredOptionIndex { get; set; } = -1;
     public int HoveredRowIndex { get; set; } = -1;

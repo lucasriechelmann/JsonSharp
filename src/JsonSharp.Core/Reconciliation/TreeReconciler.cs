@@ -252,6 +252,27 @@ public sealed class TreeReconciler
         var sortDir = template.SortDir is not null ? ExpressionEvaluator.Interpolate(template.SortDir, rootState, activeScope) : null;
         var selectedRowKey = template.SelectedRow is not null ? ExpressionEvaluator.Interpolate(template.SelectedRow, rootState, activeScope) : null;
 
+        bool isDraggable = false;
+        if (!string.IsNullOrWhiteSpace(template.Draggable))
+        {
+            var trimmedDrag = template.Draggable.Trim();
+            if (trimmedDrag.StartsWith("{{", StringComparison.Ordinal) && trimmedDrag.EndsWith("}}", StringComparison.Ordinal))
+                isDraggable = ExpressionEvaluator.EvaluateBool(trimmedDrag[2..^2], rootState, activeScope);
+            else
+                isDraggable = ExpressionEvaluator.EvaluateBool(trimmedDrag, rootState, activeScope);
+        }
+
+        IReadOnlyList<ContextMenuItem> evaluatedMenu = template.ContextMenu;
+        if (template.ContextMenu.Count > 0)
+        {
+            var list = new List<ContextMenuItem>(template.ContextMenu.Count);
+            foreach (var mi in template.ContextMenu)
+            {
+                list.Add(mi with { Label = ExpressionEvaluator.Interpolate(mi.Label, rootState, activeScope) });
+            }
+            evaluatedMenu = list;
+        }
+
         var node = new UiNode
         {
             NodeId = nodeId,
@@ -279,6 +300,14 @@ public sealed class TreeReconciler
             OnClose = template.OnClose,
             OnSort = template.OnSort,
             OnRowClick = template.OnRowClick,
+            OnDrop = template.OnDrop,
+            IsDraggable = isDraggable,
+            DragData = template.DragData is not null ? ExpressionEvaluator.Interpolate(template.DragData, rootState, activeScope) : null,
+            Tooltip = template.Tooltip is not null ? ExpressionEvaluator.Interpolate(template.Tooltip, rootState, activeScope) : null,
+            ContextMenu = evaluatedMenu,
+            Shortcuts = template.Shortcuts,
+            Role = template.Role,
+            AriaLabel = template.AriaLabel is not null ? ExpressionEvaluator.Interpolate(template.AriaLabel, rootState, activeScope) : null,
             IsDisabled = isDisabled,
             Validation = template.Validation,
             ExplicitErrorText = explicitError,
@@ -554,12 +583,22 @@ public sealed class TreeReconciler
         prev.OnClick = next.OnClick;
         prev.OnSubmit = next.OnSubmit;
         prev.OnClose = next.OnClose;
+        prev.OnDrop = next.OnDrop;
+        prev.IsDraggable = next.IsDraggable;
+        prev.DragData = next.DragData;
+        prev.Tooltip = next.Tooltip;
+        prev.ContextMenu = next.ContextMenu;
+        prev.Shortcuts = next.Shortcuts;
+        prev.Role = next.Role;
+        prev.AriaLabel = next.AriaLabel;
         prev.CompiledOnClick = next.CompiledOnClick;
         prev.CompiledOnClickAsync = next.CompiledOnClickAsync;
         prev.CompiledOnSubmit = next.CompiledOnSubmit;
         prev.CompiledOnSubmitAsync = next.CompiledOnSubmitAsync;
         prev.CompiledOnClose = next.CompiledOnClose;
         prev.CompiledOnCloseAsync = next.CompiledOnCloseAsync;
+        prev.CompiledOnDrop = next.CompiledOnDrop;
+        prev.CompiledShortcuts = next.CompiledShortcuts;
         prev.CompiledBindSetter = next.CompiledBindSetter;
         prev.Scope = next.Scope;
         prev.Props = next.Props;

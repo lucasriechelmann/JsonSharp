@@ -150,9 +150,21 @@
         },
         {
           "type": "Row",
+          "role": "listitem",
+          "ariaLabel": "{{task.title}}",
+          "tooltip": "Drag to reorder • Right-click for options",
           "class": "task-row",
           "for": "task in visibleTasks",
           "key": "{{task.id}}",
+          "draggable": true,
+          "dragData": "{{task.id}}",
+          "onDrop": "ReorderTask($dragData, task.id)",
+          "contextMenu": [
+            { "label": "{{task.done ? 'Mark Active' : 'Mark Completed'}}", "onClick": "ToggleTask(task.id)" },
+            { "label": "Duplicate Task", "onClick": "DuplicateTask(task.id)" },
+            { "separator": true },
+            { "label": "Delete Task", "danger": true, "onClick": "DeleteTask(task.id)" }
+          ],
           "style": {
             "borderColor": "{{task.done ? '@borderDone' : '@border'}}",
             "opacity": "{{task.done ? 0.72 : 1}}"

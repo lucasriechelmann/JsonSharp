@@ -178,6 +178,22 @@ public static class SchemaExporter
                 ["selectedRow"] = new JsonObject { ["type"] = "string", ["description"] = "Selected row key expression (e.g. '{{selectedRowId}}') for Table." },
                 ["onSort"] = new JsonObject { ["type"] = "string", ["description"] = "Action invoked with column key when clicking a sortable Table header." },
                 ["onRowClick"] = new JsonObject { ["type"] = "string", ["description"] = "Action invoked with clicked row item when clicking a Table row." },
+                ["draggable"] = new JsonObject
+                {
+                    ["description"] = "Boolean or {{expression}} enabling pointer drag-and-drop on this element.",
+                    ["oneOf"] = new JsonArray
+                    {
+                        new JsonObject { ["type"] = "boolean" },
+                        new JsonObject { ["type"] = "string" }
+                    }
+                },
+                ["dragData"] = new JsonObject { ["type"] = "string", ["description"] = "Payload string carried during drag-and-drop (e.g. '{{task.id}}')." },
+                ["onDrop"] = new JsonObject { ["type"] = "string", ["description"] = "Drop handler receiving $dragData (e.g. 'ReorderTask($dragData, task.id)')." },
+                ["tooltip"] = new JsonObject { ["type"] = "string", ["description"] = "Hover tooltip text (supports {{expression}} interpolation)." },
+                ["contextMenu"] = new JsonObject { ["type"] = "array", ["description"] = "Right-click context menu items: { label, onClick, danger, separator }." },
+                ["shortcuts"] = new JsonObject { ["type"] = "object", ["description"] = "Map of keyboard shortcut chords (e.g. 'Ctrl+K', 'Ctrl+1') to state actions." },
+                ["role"] = new JsonObject { ["type"] = "string", ["description"] = "Accessibility ARIA role (e.g. 'button', 'navigation', 'dialog', 'list', 'table')." },
+                ["ariaLabel"] = new JsonObject { ["type"] = "string", ["description"] = "Accessible screen-reader label (supports {{expression}})." },
                 ["options"] = new JsonObject { ["type"] = "array", ["description"] = "Option strings or { value, label } objects for Select dropdown." },
                 ["min"] = new JsonObject { ["type"] = "number", ["description"] = "Minimum value for Slider." },
                 ["max"] = new JsonObject { ["type"] = "number", ["description"] = "Maximum value for Slider." },

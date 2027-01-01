@@ -40,6 +40,64 @@ public sealed class HitTester
     public UiNode? DraggingSlider => _draggingSlider;
     public UiNode? HoveredTable => _hoveredTable;
 
+    public static UiNode? HitTestDraggable(UiNode? root, float x, float y) =>
+        HitTestPredicate(root, x, y, n => n.IsDraggable && !n.IsDisabled);
+
+    public static UiNode? HitTestDropTarget(UiNode? root, float x, float y, UiNode? excludeSource) =>
+        HitTestPredicate(root, x, y, n =>
+            !ReferenceEquals(n, excludeSource) &&
+            !n.IsDisabled &&
+            (!string.IsNullOrEmpty(n.OnDrop) || n.CompiledOnDrop is not null));
+
+    public static UiNode? HitTestContextMenuOwner(UiNode? root, float x, float y) =>
+        HitTestPredicate(root, x, y, n => n.ContextMenu.Count > 0 && !n.IsDisabled);
+
+    public static UiNode? HitTestTooltip(UiNode? root, float x, float y) =>
+        HitTestPredicate(root, x, y, n => !string.IsNullOrWhiteSpace(n.Tooltip));
+
+    public static int HitTestContextMenuItem(JsonSharp.Core.Markup.ActiveContextMenu menu, float x, float y)
+    {
+        if (!menu.PopupBounds.Contains(x, y))
+            return -1;
+
+        float curY = menu.PopupBounds.Y + 6f;
+        for (int i = 0; i < menu.Items.Count; i++)
+        {
+            var h = menu.Items[i].Separator ? 9f : 32f;
+            if (y >= curY && y < curY + h)
+                return menu.Items[i].Separator ? -1 : i;
+            curY += h;
+        }
+        return -1;
+    }
+
+    private static UiNode? HitTestPredicate(UiNode? root, float x, float y, Func<UiNode, bool> predicate)
+    {
+        if (root is null) return null;
+        var modal = FindTopmostModal(root);
+        if (modal is not null && !ReferenceEquals(root, modal))
+            return HitTestPredicateRaw(modal, x, y, predicate);
+        return HitTestPredicateRaw(root, x, y, predicate);
+    }
+
+    private static UiNode? HitTestPredicateRaw(UiNode? node, float x, float y, Func<UiNode, bool> predicate)
+    {
+        if (node is null || !node.Bounds.Contains(x, y))
+            return null;
+
+        var childY = node.IsScrollable && !node.IsTable ? y + node.ScrollOffsetY : y;
+        for (int i = node.Children.Count - 1; i >= 0; i--)
+        {
+            var child = node.Children[i];
+            if (child.IsModal) continue;
+            var hit = HitTestPredicateRaw(child, x, childY, predicate);
+            if (hit is not null)
+                return hit;
+        }
+
+        return predicate(node) ? node : null;
+    }
+
     public static UiNode? HitTestTable(UiNode? node, float x, float y)
     {
         if (node is null || !node.Bounds.Contains(x, y))

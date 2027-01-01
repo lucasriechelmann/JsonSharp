@@ -43,6 +43,9 @@ public sealed class UiSession : IDisposable
     public string? BaseDirectory { get; }
     public ComponentRegistry Components => _registry;
     public ToastHub Toasts => _toasts;
+    public ActiveContextMenu? ActiveContextMenu { get; private set; }
+    public ActiveDragState? ActiveDrag { get; set; }
+    public ActiveTooltipState? ActiveTooltip { get; set; }
     public UiNode? Root => _root;
     public string? LastError => _lastError;
     public bool HasPendingAsyncActions { get { lock (_sync) return _busyNodeIds.Count > 0; } }
@@ -877,6 +880,205 @@ public sealed class UiSession : IDisposable
             SetError($"Table sort action '{tableNode.OnSort}' failed: {ex.Message}");
             return false;
         }
+    }
+
+    public void OpenContextMenu(UiNode ownerNode, float x, float y)
+    {
+        if (ownerNode.ContextMenu.Count == 0)
+            return;
+
+        ActiveContextMenu = new ActiveContextMenu
+        {
+            OwnerNode = ownerNode,
+            Items = ownerNode.ContextMenu,
+            AnchorX = x,
+            AnchorY = y
+        };
+        ActiveTooltip = null;
+        MarkPaintDirty();
+    }
+
+    public bool CloseContextMenu()
+    {
+        if (ActiveContextMenu is null)
+            return false;
+        ActiveContextMenu = null;
+        MarkPaintDirty();
+        return true;
+    }
+
+    public bool DispatchContextMenuItem(int itemIndex)
+    {
+        var menu = ActiveContextMenu;
+        if (menu is null || itemIndex < 0 || itemIndex >= menu.Items.Count)
+            return false;
+
+        var item = menu.Items[itemIndex];
+        if (item.Separator)
+            return false;
+
+        var owner = menu.OwnerNode;
+        ActiveContextMenu = null;
+
+        if (item.CompiledOnClickAsync is not null)
+        {
+            try
+            {
+                ObserveAsyncAction(owner, item.CompiledOnClickAsync(), item.OnClick ?? item.Label);
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled context menu action failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        if (item.CompiledOnClick is not null)
+        {
+            try
+            {
+                item.CompiledOnClick();
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled context menu action failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(item.OnClick))
+        {
+            MarkPaintDirty();
+            return false;
+        }
+
+        try
+        {
+            var invoked = ExpressionEvaluator.InvokeActionWithResult(item.OnClick, State, owner.Scope, out var res);
+            if (invoked)
+            {
+                ObserveAsyncAction(owner, res, item.OnClick);
+                MarkTreeDirty();
+            }
+            else
+            {
+                MarkPaintDirty();
+            }
+            return invoked;
+        }
+        catch (Exception ex)
+        {
+            SetError($"Context menu action '{item.OnClick}' failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public bool DispatchDrop(UiNode targetNode, string dragPayload)
+    {
+        if (targetNode.IsDisabled)
+            return false;
+
+        if (targetNode.CompiledOnDrop is not null)
+        {
+            try
+            {
+                targetNode.CompiledOnDrop(dragPayload);
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled drop action failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(targetNode.OnDrop))
+            return false;
+
+        try
+        {
+            var dropScope = new Dictionary<string, object?>(targetNode.Scope, StringComparer.OrdinalIgnoreCase)
+            {
+                ["$dragData"] = dragPayload,
+                ["dragData"] = dragPayload,
+                ["$targetData"] = targetNode.DragData ?? targetNode.Key ?? targetNode.NodeId
+            };
+            var expr = targetNode.OnDrop.Contains('(')
+                ? targetNode.OnDrop
+                : $"{targetNode.OnDrop}($dragData, $targetData)";
+            var invoked = ExpressionEvaluator.InvokeActionWithResult(expr, State, dropScope, out var res);
+            if (invoked)
+            {
+                ObserveAsyncAction(targetNode, res, targetNode.OnDrop);
+                MarkTreeDirty();
+            }
+            return invoked;
+        }
+        catch (Exception ex)
+        {
+            SetError($"Drop action '{targetNode.OnDrop}' failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public bool DispatchShortcut(string rawChord)
+    {
+        var chord = ShortcutNormalizer.Normalize(rawChord);
+        if (string.IsNullOrEmpty(chord) || _root is null)
+            return false;
+
+        return TryDispatchShortcutInTree(_root, chord);
+    }
+
+    private bool TryDispatchShortcutInTree(UiNode node, string normalizedChord)
+    {
+        // Search deepest children first so active page / modal shortcuts take precedence over root shortcuts
+        for (int i = node.Children.Count - 1; i >= 0; i--)
+        {
+            if (TryDispatchShortcutInTree(node.Children[i], normalizedChord))
+                return true;
+        }
+
+        if (node.CompiledShortcuts is not null && node.CompiledShortcuts.TryGetValue(normalizedChord, out var compiled))
+        {
+            try
+            {
+                compiled();
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled shortcut '{normalizedChord}' failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        if (node.Shortcuts is not null && node.Shortcuts.TryGetValue(normalizedChord, out var expr))
+        {
+            try
+            {
+                var invoked = ExpressionEvaluator.InvokeActionWithResult(expr, State, node.Scope, out var res);
+                if (invoked)
+                {
+                    ObserveAsyncAction(node, res, expr);
+                    MarkTreeDirty();
+                }
+                return invoked;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Shortcut '{normalizedChord}' failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        return false;
     }
 
     public bool DispatchTableRowClick(UiNode tableNode, int rowIndex)

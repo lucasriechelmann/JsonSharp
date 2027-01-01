@@ -139,6 +139,60 @@ internal sealed class TypedExpressionCompiler
         return ($"{paramName} => model.{method.Name}({argCs})", true);
     }
 
+    public (string? Lambda, bool Valid) CompileDropAction(string actionExpr, Dictionary<string, ScopedVar> scope, string targetDataCs, int line)
+    {
+        var trimmed = actionExpr.Trim();
+        var dropScope = new Dictionary<string, ScopedVar>(scope, StringComparer.OrdinalIgnoreCase)
+        {
+            ["$dragData"] = new ScopedVar("__drag", null),
+            ["dragData"] = new ScopedVar("__drag", null),
+            ["$targetData"] = new ScopedVar(targetDataCs, null)
+        };
+
+        string methodName;
+        var argExprs = new List<(string Cs, ITypeSymbol? Type)>();
+
+        var openParen = trimmed.IndexOf('(');
+        if (openParen >= 0 && trimmed.EndsWith(")", StringComparison.Ordinal))
+        {
+            methodName = trimmed.Substring(0, openParen).Trim();
+            var rawArgs = trimmed.Substring(openParen + 1, trimmed.Length - openParen - 2).Trim();
+            if (!string.IsNullOrEmpty(rawArgs))
+            {
+                foreach (var a in SplitArgs(rawArgs))
+                    argExprs.Add(CompileExpression(a, dropScope, line));
+            }
+        }
+        else
+        {
+            methodName = trimmed;
+            argExprs.Add(("__drag", null));
+            argExprs.Add((targetDataCs, null));
+        }
+
+        var method = FindMethod(_modelSymbol, methodName, argExprs.Count);
+        if (method is null)
+        {
+            _spc.ReportDiagnostic(Diagnostic.Create(_unknownMemberDiag, Location.None, $"{methodName}({argExprs.Count} args)", _modelSymbol.Name, _fileName, line));
+            return (null, false);
+        }
+
+        var finalArgs = new List<string>(argExprs.Count);
+        for (int i = 0; i < argExprs.Count; i++)
+        {
+            var (cs, t) = argExprs[i];
+            var pt = method.Parameters[i].Type;
+            if (pt.SpecialType == SpecialType.System_Int32 && t?.SpecialType != SpecialType.System_Int32)
+                finalArgs.Add($"System.Convert.ToInt32({cs}, System.Globalization.CultureInfo.InvariantCulture)");
+            else if (pt.SpecialType == SpecialType.System_String && t?.SpecialType != SpecialType.System_String)
+                finalArgs.Add($"System.Convert.ToString({cs}, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty");
+            else
+                finalArgs.Add(cs);
+        }
+
+        return ($"__drag => model.{method.Name}({string.Join(", ", finalArgs)})", true);
+    }
+
     private static bool IsTaskType(ITypeSymbol? type, out bool isValueTask)
     {
         isValueTask = false;
@@ -325,10 +379,10 @@ internal sealed class TypedExpressionCompiler
                 list.Add(new(Tk.Str, sb.ToString()));
                 continue;
             }
-            if (char.IsLetter(c) || c == '_')
+            if (char.IsLetter(c) || c == '_' || c == '$')
             {
                 int st = i;
-                while (i < s.Length && (char.IsLetterOrDigit(s[i]) || s[i] == '_')) i++;
+                while (i < s.Length && (char.IsLetterOrDigit(s[i]) || s[i] == '_' || s[i] == '$')) i++;
                 var w = s.Substring(st, i - st);
                 list.Add(new(w switch { "true" => Tk.True, "false" => Tk.False, "null" => Tk.Null, _ => Tk.Id }, w));
                 continue;

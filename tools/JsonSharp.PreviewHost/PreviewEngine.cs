@@ -44,6 +44,9 @@ public sealed record PreviewNodeDto
     public float? BorderRadius { get; init; }
     public float? Gap { get; init; }
     public string? Src { get; init; }
+    public string? Role { get; init; }
+    public string? AriaLabel { get; init; }
+    public string? Tooltip { get; init; }
     public List<PreviewNodeDto> Children { get; init; } = [];
 }
 
@@ -351,6 +354,9 @@ public sealed class PreviewEngine : IDisposable
             BorderRadius = style.BorderRadius,
             Gap = style.Gap,
             Src = node.Src,
+            Role = node.Role,
+            AriaLabel = node.AriaLabel,
+            Tooltip = node.Tooltip,
             Children = node.Children.Select(SerializeNode).ToList()
         };
     }

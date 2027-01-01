@@ -35,6 +35,14 @@ public sealed record ElementTemplate
     public string? OnClose { get; init; }
     public string? OnSort { get; init; }
     public string? OnRowClick { get; init; }
+    public string? OnDrop { get; init; }
+    public string? Draggable { get; init; }
+    public string? DragData { get; init; }
+    public string? Tooltip { get; init; }
+    public IReadOnlyList<ContextMenuItem> ContextMenu { get; init; } = [];
+    public IReadOnlyDictionary<string, string>? Shortcuts { get; init; }
+    public string? Role { get; init; }
+    public string? AriaLabel { get; init; }
     public string? Disabled { get; init; }
     public string? ErrorText { get; init; }
     public ValidationRules? Validation { get; init; }

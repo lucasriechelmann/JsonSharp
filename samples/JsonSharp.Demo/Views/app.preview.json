@@ -2,6 +2,14 @@
   // Sample mock state auto-loaded by VS Code & Visual Studio JsonSharp Visualizers
   "activePage": "tasks",
   "showAboutModal": false,
+  "showCommandPalette": false,
+  "commandQuery": "",
+  "filteredCommands": [
+    { "id": "nav-tasks", "title": "Go to Tasks Board", "hint": "Ctrl+1" },
+    { "id": "nav-data", "title": "Go to Data Explorer (5,000 rows)", "hint": "Ctrl+2" },
+    { "id": "nav-settings", "title": "Go to Appearance & Settings", "hint": "Ctrl+3" },
+    { "id": "toggle-theme", "title": "Toggle Dark / Light Theme", "hint": "Ctrl+Shift+D" }
+  ],
   "newTaskText": "",
   "taskInputError": "",
   "isSyncing": false,

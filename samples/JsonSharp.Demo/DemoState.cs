@@ -5,6 +5,7 @@ namespace JsonSharp.Demo;
 
 public sealed record TaskItem(int Id, string Title, string Tag, bool Done);
 public sealed record BacklogItem(int Id, string Title, string Owner, string Status, string Priority, int Points);
+public sealed record CommandEntry(string Id, string Title, string Hint);
 
 public sealed class DemoState : IThemeAwareState, IToastAwareState
 {
@@ -14,6 +15,8 @@ public sealed class DemoState : IThemeAwareState, IToastAwareState
 
     public State<string> ActivePage { get; } = new("tasks");
     public State<bool> ShowAboutModal { get; } = new(false);
+    public State<bool> ShowCommandPalette { get; } = new(false);
+    public State<string> CommandQuery { get; } = new(string.Empty);
     public State<string> NewTaskText { get; } = new(string.Empty);
     public State<string> TaskInputError { get; } = new(string.Empty);
     public State<bool> IsSyncing { get; } = new(false);
@@ -72,6 +75,28 @@ public sealed class DemoState : IThemeAwareState, IToastAwareState
 
     public int FilteredBacklogCount => FilteredBacklog.Count;
 
+    private static readonly CommandEntry[] AllCommands =
+    [
+        new("nav-tasks", "Go to Tasks Board", "Ctrl+1"),
+        new("nav-data", "Go to Data Explorer (5,000 rows)", "Ctrl+2"),
+        new("nav-settings", "Go to Appearance & Settings", "Ctrl+3"),
+        new("toggle-theme", "Toggle Dark / Light Theme", "Ctrl+Shift+D"),
+        new("sync-tasks", "Sync Workspace Tasks (Async)", "Action"),
+        new("clear-done", "Clear Completed Tasks", "Action"),
+        new("about", "Open About JsonSharp", "Info")
+    ];
+
+    public IReadOnlyList<CommandEntry> FilteredCommands
+    {
+        get
+        {
+            var q = CommandQuery.Value.Trim();
+            if (string.IsNullOrEmpty(q))
+                return AllCommands;
+            return AllCommands.Where(c => c.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
     public int TotalCount => Tasks.Count;
     public int CompletedCount => Tasks.Count(t => t.Done);
     public int ActiveCount => Tasks.Count(t => !t.Done);
@@ -95,6 +120,60 @@ public sealed class DemoState : IThemeAwareState, IToastAwareState
     public void Navigate(string page) => ActivePage.Value = page;
     public void OpenAbout() => ShowAboutModal.Value = true;
     public void CloseAbout() => ShowAboutModal.Value = false;
+
+    public void ToggleCommandPalette()
+    {
+        ShowCommandPalette.Value = !ShowCommandPalette.Value;
+        if (ShowCommandPalette.Value)
+            CommandQuery.Value = string.Empty;
+    }
+
+    public void CloseCommandPalette() => ShowCommandPalette.Value = false;
+
+    public void ToggleDarkMode()
+    {
+        IsDarkMode.Value = !IsDarkMode.Value;
+        Toasts.Info($"Switched to {ActiveTheme} theme");
+    }
+
+    public void RunCommand(string commandId)
+    {
+        ShowCommandPalette.Value = false;
+        CommandQuery.Value = string.Empty;
+        switch (commandId)
+        {
+            case "nav-tasks": Navigate("tasks"); break;
+            case "nav-data": Navigate("data"); break;
+            case "nav-settings": Navigate("settings"); break;
+            case "toggle-theme": ToggleDarkMode(); break;
+            case "sync-tasks": _ = SyncTasksAsync(); break;
+            case "clear-done": ClearCompleted(); break;
+            case "about": OpenAbout(); break;
+        }
+    }
+
+    public void DuplicateTask(int id)
+    {
+        var idx = Tasks.FindIndex(t => t.Id == id);
+        if (idx < 0) return;
+        var orig = Tasks[idx];
+        Tasks.Insert(idx + 1, new TaskItem(_nextId++, $"{orig.Title} (copy)", orig.Tag, Done: false));
+        Version.Value++;
+        Toasts.Success("Duplicated task");
+    }
+
+    public void ReorderTask(int sourceId, int targetId)
+    {
+        if (sourceId == targetId) return;
+        var srcIdx = Tasks.FindIndex(t => t.Id == sourceId);
+        var dstIdx = Tasks.FindIndex(t => t.Id == targetId);
+        if (srcIdx < 0 || dstIdx < 0) return;
+        var item = Tasks[srcIdx];
+        Tasks.RemoveAt(srcIdx);
+        Tasks.Insert(dstIdx, item);
+        Version.Value++;
+        Toasts.Info($"Moved \"{item.Title}\"");
+    }
 
     public void ClearBacklogSearch() => BacklogSearch.Value = string.Empty;
 

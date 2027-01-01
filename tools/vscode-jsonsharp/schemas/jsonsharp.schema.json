@@ -162,6 +162,45 @@
           "type": "string",
           "description": "Action invoked with clicked row item when clicking a Table row."
         },
+        "draggable": {
+          "description": "Boolean or {{expression}} enabling pointer drag-and-drop on this element.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "dragData": {
+          "type": "string",
+          "description": "Payload string carried during drag-and-drop (e.g. \u0027{{task.id}}\u0027)."
+        },
+        "onDrop": {
+          "type": "string",
+          "description": "Drop handler receiving $dragData (e.g. \u0027ReorderTask($dragData, task.id)\u0027)."
+        },
+        "tooltip": {
+          "type": "string",
+          "description": "Hover tooltip text (supports {{expression}} interpolation)."
+        },
+        "contextMenu": {
+          "type": "array",
+          "description": "Right-click context menu items: { label, onClick, danger, separator }."
+        },
+        "shortcuts": {
+          "type": "object",
+          "description": "Map of keyboard shortcut chords (e.g. \u0027Ctrl\u002BK\u0027, \u0027Ctrl\u002B1\u0027) to state actions."
+        },
+        "role": {
+          "type": "string",
+          "description": "Accessibility ARIA role (e.g. \u0027button\u0027, \u0027navigation\u0027, \u0027dialog\u0027, \u0027list\u0027, \u0027table\u0027)."
+        },
+        "ariaLabel": {
+          "type": "string",
+          "description": "Accessible screen-reader label (supports {{expression}})."
+        },
         "options": {
           "type": "array",
           "description": "Option strings or { value, label } objects for Select dropdown."

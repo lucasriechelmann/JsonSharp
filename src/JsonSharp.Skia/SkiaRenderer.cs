@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using JsonSharp.Core.Layout;
+using JsonSharp.Core.Markup;
 using JsonSharp.Core.State;
 using JsonSharp.Core.Styling;
 using SkiaSharp;
@@ -24,7 +25,10 @@ public sealed class SkiaRenderer : IDisposable
         Size viewport,
         string? errorOverlay,
         bool caretVisible = true,
-        IReadOnlyList<ToastMessage>? toasts = null)
+        IReadOnlyList<ToastMessage>? toasts = null,
+        ActiveContextMenu? contextMenu = null,
+        ActiveDragState? activeDrag = null,
+        ActiveTooltipState? tooltip = null)
     {
         canvas.Clear(new SKColor(24, 24, 37, 255));
 
@@ -44,6 +48,15 @@ public sealed class SkiaRenderer : IDisposable
             foreach (var dd in deferredDropdowns)
                 RenderDropdownPopup(canvas, dd, viewport);
         }
+
+        if (contextMenu is not null)
+            RenderContextMenu(canvas, viewport, contextMenu);
+
+        if (activeDrag is not null)
+            RenderDragGhost(canvas, activeDrag);
+
+        if (tooltip is not null)
+            RenderTooltip(canvas, viewport, tooltip);
 
         if (toasts is { Count: > 0 })
         {
@@ -280,6 +293,27 @@ public sealed class SkiaRenderer : IDisposable
                 RenderNode(canvas, child, opacity, caretVisible, deferredModals, deferredDropdowns, deferredErrors);
 
             canvas.RestoreToCount(saveCount);
+        }
+
+        if (node.IsDropHovered)
+        {
+            using var dropBorder = new SKPaint
+            {
+                Color = new SKColor(137, 180, 250, 235),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 2f,
+                IsAntialias = true
+            };
+            var r = MathF.Max(4f, radius);
+            canvas.DrawRoundRect(rect, r, r, dropBorder);
+
+            using var barPaint = new SKPaint
+            {
+                Color = new SKColor(137, 180, 250, 255),
+                Style = SKPaintStyle.Fill,
+                IsAntialias = true
+            };
+            canvas.DrawRoundRect(new SKRect(rect.Left + 4f, rect.Top - 2f, rect.Right - 4f, rect.Top + 2f), 2f, 2f, barPaint);
         }
     }
 
@@ -1019,6 +1053,129 @@ public sealed class SkiaRenderer : IDisposable
 
             cursorBottom -= (h + gap);
         }
+    }
+
+    private void RenderContextMenu(SKCanvas canvas, Size viewport, ActiveContextMenu menu)
+    {
+        if (menu.Items.Count == 0)
+            return;
+
+        const float padY = 6f;
+        const float itemH = 32f;
+        const float sepH = 9f;
+        const float minW = 175f;
+
+        using var font = _textMeasurer.CreateFont(13f, FontWeight.Medium, null);
+        float maxTextW = 0f;
+        float totalH = padY * 2f;
+        foreach (var item in menu.Items)
+        {
+            totalH += item.Separator ? sepH : itemH;
+            if (!item.Separator)
+                maxTextW = MathF.Max(maxTextW, font.MeasureText(item.Label));
+        }
+
+        var w = MathF.Max(minW, maxTextW + 36f);
+        var x = Math.Clamp(menu.AnchorX, 8f, MathF.Max(8f, viewport.Width - w - 8f));
+        var y = Math.Clamp(menu.AnchorY, 8f, MathF.Max(8f, viewport.Height - totalH - 8f));
+        menu.PopupBounds = new Rect(x, y, w, totalH);
+        var rect = new SKRect(x, y, x + w, y + totalH);
+
+        using var shadow = SKImageFilter.CreateDropShadowOnly(0, 8, 12, 12, new SKColor(0, 0, 0, 155));
+        using var shPaint = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Fill, IsAntialias = true, ImageFilter = shadow };
+        canvas.DrawRoundRect(rect, 10f, 10f, shPaint);
+
+        using var bgPaint = new SKPaint { Color = new SKColor(30, 30, 46, 252), Style = SKPaintStyle.Fill, IsAntialias = true };
+        using var borderPaint = new SKPaint { Color = new SKColor(69, 71, 90, 255), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+        canvas.DrawRoundRect(rect, 10f, 10f, bgPaint);
+        canvas.DrawRoundRect(rect, 10f, 10f, borderPaint);
+
+        float curY = y + padY;
+        var metrics = font.Metrics;
+        for (int i = 0; i < menu.Items.Count; i++)
+        {
+            var item = menu.Items[i];
+            if (item.Separator)
+            {
+                using var sepPaint = new SKPaint { Color = new SKColor(69, 71, 90, 160), StrokeWidth = 1f };
+                canvas.DrawLine(x + 10f, curY + sepH / 2f, x + w - 10f, curY + sepH / 2f, sepPaint);
+                curY += sepH;
+                continue;
+            }
+
+            var rowRect = new SKRect(x + 5f, curY, x + w - 5f, curY + itemH);
+            if (i == menu.HoveredIndex)
+            {
+                var hiColor = item.Danger ? new SKColor(243, 139, 168, 42) : new SKColor(137, 180, 250, 42);
+                using var hiPaint = new SKPaint { Color = hiColor, Style = SKPaintStyle.Fill, IsAntialias = true };
+                canvas.DrawRoundRect(rowRect, 6f, 6f, hiPaint);
+            }
+
+            var txtColor = item.Danger ? new SKColor(243, 139, 168, 255) : new SKColor(205, 214, 244, 255);
+            using var txtPaint = new SKPaint { Color = txtColor, IsAntialias = true };
+            var baseline = rowRect.MidY - (metrics.Ascent + metrics.Descent) / 2f;
+            canvas.DrawText(item.Label, rowRect.Left + 11f, baseline, SKTextAlign.Left, font, txtPaint);
+            curY += itemH;
+        }
+    }
+
+    private void RenderDragGhost(SKCanvas canvas, ActiveDragState drag)
+    {
+        var label = string.IsNullOrWhiteSpace(drag.PreviewLabel) ? "Moving item..." : drag.PreviewLabel;
+        using var font = _textMeasurer.CreateFont(13f, FontWeight.SemiBold, null, label);
+        var tw = MathF.Min(260f, font.MeasureText(label));
+        const float padX = 14f;
+        const float h = 34f;
+        var w = tw + padX * 2f;
+        var rect = new SKRect(drag.CursorX + 12f, drag.CursorY + 12f, drag.CursorX + 12f + w, drag.CursorY + 12f + h);
+
+        using var shadow = SKImageFilter.CreateDropShadowOnly(0, 8, 12, 12, new SKColor(0, 0, 0, 150));
+        using var shPaint = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Fill, IsAntialias = true, ImageFilter = shadow };
+        canvas.DrawRoundRect(rect, 9f, 9f, shPaint);
+
+        using var bgPaint = new SKPaint { Color = new SKColor(30, 30, 46, 232), Style = SKPaintStyle.Fill, IsAntialias = true };
+        using var borderPaint = new SKPaint { Color = new SKColor(137, 180, 250, 235), Style = SKPaintStyle.Stroke, StrokeWidth = 1.6f, IsAntialias = true };
+        canvas.DrawRoundRect(rect, 9f, 9f, bgPaint);
+        canvas.DrawRoundRect(rect, 9f, 9f, borderPaint);
+
+        int save = canvas.Save();
+        canvas.ClipRect(new SKRect(rect.Left + padX, rect.Top, rect.Right - padX, rect.Bottom));
+        var metrics = font.Metrics;
+        var baseline = rect.MidY - (metrics.Ascent + metrics.Descent) / 2f;
+        using var txtPaint = new SKPaint { Color = new SKColor(205, 214, 244, 245), IsAntialias = true };
+        canvas.DrawText(label, rect.Left + padX, baseline, SKTextAlign.Left, font, txtPaint);
+        canvas.RestoreToCount(save);
+    }
+
+    private void RenderTooltip(SKCanvas canvas, Size viewport, ActiveTooltipState tooltip)
+    {
+        if (string.IsNullOrWhiteSpace(tooltip.Text))
+            return;
+
+        using var font = _textMeasurer.CreateFont(12f, FontWeight.Medium, null, tooltip.Text);
+        const float padX = 10f;
+        var tw = font.MeasureText(tooltip.Text);
+        var w = MathF.Min(tw + padX * 2f, MathF.Max(140f, viewport.Width - 16f));
+        var h = 26f;
+        var x = Math.Clamp(tooltip.AnchorX + 10f, 8f, MathF.Max(8f, viewport.Width - w - 8f));
+        var y = tooltip.AnchorY + 18f;
+        if (y + h > viewport.Height - 8f)
+            y = MathF.Max(8f, tooltip.AnchorY - h - 10f);
+
+        var rect = new SKRect(x, y, x + w, y + h);
+        using var shadow = SKImageFilter.CreateDropShadowOnly(0, 4, 8, 8, new SKColor(0, 0, 0, 140));
+        using var shPaint = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Fill, IsAntialias = true, ImageFilter = shadow };
+        canvas.DrawRoundRect(rect, 7f, 7f, shPaint);
+
+        using var bgPaint = new SKPaint { Color = new SKColor(17, 17, 27, 248), Style = SKPaintStyle.Fill, IsAntialias = true };
+        using var borderPaint = new SKPaint { Color = new SKColor(88, 91, 112, 220), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+        canvas.DrawRoundRect(rect, 7f, 7f, bgPaint);
+        canvas.DrawRoundRect(rect, 7f, 7f, borderPaint);
+
+        var metrics = font.Metrics;
+        var baseline = rect.MidY - (metrics.Ascent + metrics.Descent) / 2f;
+        using var txtPaint = new SKPaint { Color = new SKColor(205, 214, 244, 255), IsAntialias = true };
+        canvas.DrawText(tooltip.Text, rect.Left + padX, baseline, SKTextAlign.Left, font, txtPaint);
     }
 
     private void RenderDropdownPopup(SKCanvas canvas, UiNode node, Size viewport)

@@ -414,10 +414,10 @@ public static class ExpressionEvaluator
                 continue;
             }
 
-            if (char.IsLetter(c) || c == '_')
+            if (char.IsLetter(c) || c == '_' || c == '$')
             {
                 int start = i;
-                while (i < input.Length && (char.IsLetterOrDigit(input[i]) || input[i] == '_')) i++;
+                while (i < input.Length && (char.IsLetterOrDigit(input[i]) || input[i] == '_' || input[i] == '$')) i++;
                 var word = input[start..i];
                 var kind = word switch
                 {

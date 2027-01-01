@@ -1,8 +1,17 @@
 {
   "$schema": "./jsonsharp.schema.json",
   "$model": "JsonSharp.Demo.DemoState",
-  // JsonSharp v0.6 Multi-Page App — Grid, Wrap, Select Dropdown, Responsive Breakpoints, Sidebar Navigation & Typed $model!
+  // JsonSharp v0.9 Multi-Page App — Shortcuts (Ctrl+K), Command Palette, DnD Reorder, Context Menus, Tooltips & ARIA!
   "type": "Row",
+  "role": "application",
+  "ariaLabel": "JsonSharp Demo Workspace",
+  "shortcuts": {
+    "Ctrl+K": "ToggleCommandPalette",
+    "Ctrl+Shift+D": "ToggleDarkMode",
+    "Ctrl+1": "Navigate('tasks')",
+    "Ctrl+2": "Navigate('data')",
+    "Ctrl+3": "Navigate('settings')"
+  },
   "style": {
     "width": "100%",
     "height": "100%",
@@ -14,6 +23,8 @@
     // Persistent Left Navigation Sidebar (responsive smStyle compacts width on <640px!)
     {
       "type": "Column",
+      "role": "navigation",
+      "ariaLabel": "Primary Navigation",
       "class": "sidebar",
       "smStyle": { "width": 156, "padding": 10 },
       "children": [
@@ -40,18 +51,27 @@
 
         {
           "type": "Button",
+          "role": "button",
+          "ariaLabel": "Tasks Board",
+          "tooltip": "Open Tasks Board (Ctrl+1)",
           "class": "nav-item {{activePage == 'tasks' ? 'nav-item-active' : ''}}",
           "label": "Tasks ({{activeCount}})",
           "onClick": "Navigate('tasks')"
         },
         {
           "type": "Button",
+          "role": "button",
+          "ariaLabel": "Data Explorer",
+          "tooltip": "Open 5,000-row DataTable (Ctrl+2)",
           "class": "nav-item {{activePage == 'data' ? 'nav-item-active' : ''}}",
           "label": "Data (5k)",
           "onClick": "Navigate('data')"
         },
         {
           "type": "Button",
+          "role": "button",
+          "ariaLabel": "Appearance and Settings",
+          "tooltip": "Open Settings (Ctrl+3)",
           "class": "nav-item {{activePage == 'settings' ? 'nav-item-active' : ''}}",
           "label": "Settings",
           "onClick": "Navigate('settings')"
@@ -60,8 +80,20 @@
         { "type": "Spacer" },
 
         {
+          "type": "Button",
+          "role": "button",
+          "ariaLabel": "Open Command Palette",
+          "tooltip": "Quick actions & navigation (Ctrl+K)",
+          "class": "btn",
+          "label": "Palette (Ctrl+K)",
+          "onClick": "ToggleCommandPalette"
+        },
+        {
           "type": "Toggle",
           "id": "sidebar-theme-toggle",
+          "role": "switch",
+          "ariaLabel": "Toggle Dark Mode",
+          "tooltip": "Switch Dark / Light theme (Ctrl+Shift+D)",
           "bind": "isDarkMode",
           "label": "{{isDarkMode ? 'Dark' : 'Light'}}",
           "style": { "background": "@accent", "borderColor": "@surfaceAlt", "color": "@text", "fontSize": 13 }
@@ -110,7 +142,7 @@
                   "type": "Column",
                   "style": { "gap": 2 },
                   "children": [
-                    { "type": "Text", "class": "title", "text": "JsonSharp v0.8" },
+                    { "type": "Text", "class": "title", "text": "JsonSharp v0.9" },
                     { "type": "Text", "class": "subtitle", "text": "Declarative JSONC UI Framework for .NET 11" }
                   ]
                 }
@@ -130,6 +162,57 @@
                   "class": "btn-primary",
                   "label": "Got it",
                   "onClick": "CloseAbout"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+
+    // Ctrl+K Command Palette Modal
+    {
+      "type": "Modal",
+      "role": "dialog",
+      "ariaLabel": "Command Palette",
+      "if": "showCommandPalette",
+      "onClose": "CloseCommandPalette",
+      "children": [
+        {
+          "type": "Column",
+          "class": "modal-dialog",
+          "style": { "width": 480, "padding": 18, "gap": 10 },
+          "children": [
+            {
+              "type": "Row",
+              "style": { "align": "center", "justify": "space-between" },
+              "children": [
+                { "type": "Text", "text": "Command Palette", "style": { "fontSize": 15, "fontWeight": "bold", "color": "@purple" } },
+                { "type": "Text", "text": "ESC to close", "style": { "fontSize": 11, "color": "@subtle" } }
+              ]
+            },
+            {
+              "type": "TextInput",
+              "id": "command-palette-input",
+              "class": "input",
+              "bind": "commandQuery",
+              "placeholder": "Type a command or destination..."
+            },
+            {
+              "type": "Column",
+              "style": { "gap": 4, "align": "stretch" },
+              "children": [
+                {
+                  "type": "Button",
+                  "for": "cmd in filteredCommands",
+                  "key": "{{cmd.id}}",
+                  "class": "nav-item",
+                  "onClick": "RunCommand(cmd.id)",
+                  "style": { "justify": "space-between", "padding": [9, 12] },
+                  "children": [
+                    { "type": "Text", "text": "{{cmd.title}}", "style": { "fontSize": 13, "color": "@text" } },
+                    { "type": "Text", "text": "{{cmd.hint}}", "style": { "fontSize": 11, "color": "@muted" } }
+                  ]
                 }
               ]
             }

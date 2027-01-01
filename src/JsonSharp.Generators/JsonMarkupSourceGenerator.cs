@@ -311,9 +311,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                     var pl = pk.ToLowerInvariant();
                     if (pl is "$schema" or "$model" or "$comment" or "type" or "id" or "class" or "classname" or "key" or "if" or "for"
                         or "style" or "hoverstyle" or "pressedstyle" or "focusstyle" or "smstyle" or "mdstyle" or "lgstyle"
-                        or "children" or "onclick" or "onsubmit" or "onclose" or "onsort" or "onrowclick" or "bind" or "disabled" or "errortext"
+                        or "children" or "onclick" or "onsubmit" or "onclose" or "onsort" or "onrowclick" or "ondrop" or "bind" or "disabled" or "errortext"
                         or "validation" or "rules" or "required" or "minlength" or "maxlength" or "pattern" or "validationmessage"
-                        or "items" or "itemheight" or "rowheight" or "headerheight" or "overscan" or "rowkey" or "sortby" or "sortdir" or "selectedrow" or "tablecolumns")
+                        or "items" or "itemheight" or "rowheight" or "headerheight" or "overscan" or "rowkey" or "sortby" or "sortdir" or "selectedrow" or "tablecolumns"
+                        or "draggable" or "dragdata" or "tooltip" or "contextmenu" or "shortcuts" or "role" or "arialabel" or "aria-label")
                         continue;
 
                     var rawVal = AsString(pv) ?? string.Empty;
@@ -527,6 +528,40 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
             if (ok && lambda is not null) onRowClickCs = lambda;
         }
 
+        string draggableCs = "false";
+        var dragProp = GetProp(el, "draggable");
+        if (dragProp is not null)
+        {
+            if (dragProp.Kind == JKind.Bool)
+                draggableCs = dragProp.BoolVal ? "true" : "false";
+            else if (dragProp.Kind == JKind.String && !string.IsNullOrWhiteSpace(dragProp.Str))
+            {
+                var ds = dragProp.Str!.Trim();
+                if (ds.StartsWith("{{", StringComparison.Ordinal) && ds.EndsWith("}}", StringComparison.Ordinal))
+                    ds = ds.Substring(2, ds.Length - 4).Trim();
+                draggableCs = compiler.CompileBoolExpression(ds, activeScope, dragProp.Line);
+            }
+        }
+
+        var dragDataRaw = AsString(GetProp(el, "dragdata"));
+        var dragDataCs = dragDataRaw is not null ? compiler.CompileInterpolation(dragDataRaw, activeScope, el.Line) : "null";
+        var onDropRaw = GetProp(el, "ondrop")?.Str;
+        string onDropCs = "null";
+        if (!string.IsNullOrWhiteSpace(onDropRaw))
+        {
+            var targetExprCs = dragDataRaw is not null ? dragDataCs : (keyCs != "null" ? keyCs : nodeIdCs);
+            var (lambda, ok) = compiler.CompileDropAction(onDropRaw!, activeScope, targetExprCs, el.Line);
+            if (ok && lambda is not null) onDropCs = lambda;
+        }
+
+        var tooltipRaw = GetProp(el, "tooltip")?.Str;
+        var tooltipCs = tooltipRaw is not null ? compiler.CompileInterpolation(tooltipRaw, activeScope, el.Line) : "null";
+        var roleRaw = GetProp(el, "role")?.Str;
+        var ariaRaw = (GetProp(el, "arialabel") ?? GetProp(el, "aria-label"))?.Str;
+        var ariaCs = ariaRaw is not null ? compiler.CompileInterpolation(ariaRaw, activeScope, el.Line) : "null";
+        var contextMenuCs = EmitTypedContextMenu(GetProp(el, "contextmenu"), compiler, activeScope);
+        var compiledShortcutsCs = EmitTypedShortcuts(GetProp(el, "shortcuts"), compiler, activeScope);
+
         sb.AppendLine($"{pad}var {nodeVar} = new UiNode");
         sb.AppendLine($"{pad}{{");
         sb.AppendLine($"{pad}    NodeId = {nodeIdCs},");
@@ -554,6 +589,14 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         if (onCloseRaw is not null) sb.AppendLine($"{pad}    OnClose = {Quote(onCloseRaw)},");
         if (onSortRaw is not null) sb.AppendLine($"{pad}    OnSort = {Quote(onSortRaw)},");
         if (onRowClickRaw is not null) sb.AppendLine($"{pad}    OnRowClick = {Quote(onRowClickRaw)},");
+        if (onDropRaw is not null) sb.AppendLine($"{pad}    OnDrop = {Quote(onDropRaw)},");
+        sb.AppendLine($"{pad}    IsDraggable = {draggableCs},");
+        if (dragDataRaw is not null) sb.AppendLine($"{pad}    DragData = {dragDataCs},");
+        if (tooltipRaw is not null) sb.AppendLine($"{pad}    Tooltip = {tooltipCs},");
+        if (contextMenuCs is not null) sb.AppendLine($"{pad}    ContextMenu = {contextMenuCs},");
+        if (compiledShortcutsCs is not null) sb.AppendLine($"{pad}    CompiledShortcuts = {compiledShortcutsCs},");
+        if (roleRaw is not null) sb.AppendLine($"{pad}    Role = {Quote(roleRaw)},");
+        if (ariaRaw is not null) sb.AppendLine($"{pad}    AriaLabel = {ariaCs},");
         sb.AppendLine($"{pad}    IsDisabled = {disabledCs},");
         sb.AppendLine($"{pad}    ExplicitErrorText = string.IsNullOrWhiteSpace({errorTextCs}) ? null : {errorTextCs},");
         if (validationCs is not null) sb.AppendLine($"{pad}    Validation = {validationCs},");
@@ -571,6 +614,7 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    CompiledOnCloseAsync = {onCloseAsyncCs},");
         sb.AppendLine($"{pad}    CompiledOnSort = {onSortCs},");
         sb.AppendLine($"{pad}    CompiledOnRowClick = {onRowClickCs},");
+        sb.AppendLine($"{pad}    CompiledOnDrop = {onDropCs},");
         sb.AppendLine($"{pad}    CompiledBindSetter = {bindSetterCs},");
         sb.AppendLine($"{pad}    Style = {styleCs},");
         sb.AppendLine($"{pad}    HoverStyle = {hoverCs},");
@@ -818,9 +862,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         string? type = null, modelType = null, id = null, classAttr = null, key = null, ifExpr = null, forExpr = null;
         string? text = null, label = null, placeholder = null, bind = null, src = null, fit = null, onClick = null, onSubmit = null, onClose = null, disabled = null, errorText = null;
         string? items = null, rowKey = null, sortBy = null, sortDir = null, selectedRow = null, onSort = null, onRowClick = null;
+        string? onDrop = null, draggable = null, dragData = null, tooltip = null, role = null, ariaLabel = null;
         double? min = null, max = null, step = null, itemHeight = null, headerHeight = null;
         int? columns = null, overscan = null;
-        JVal? optionsVal = null, tableColumnsVal = null;
+        JVal? optionsVal = null, tableColumnsVal = null, contextMenuVal = null, shortcutsVal = null;
         JVal? style = null, hoverStyle = null, pressedStyle = null, focusStyle = null, smStyle = null, mdStyle = null, lgStyle = null, children = null;
         var extraProps = new List<(string K, string V)>();
 
@@ -861,6 +906,15 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "selectedrow": selectedRow = AsString(v); break;
                 case "onsort": onSort = v.Str; break;
                 case "onrowclick": onRowClick = v.Str; break;
+                case "ondrop": onDrop = v.Str; break;
+                case "draggable": draggable = AsString(v); break;
+                case "dragdata": dragData = AsString(v); break;
+                case "tooltip": tooltip = v.Str; break;
+                case "contextmenu": contextMenuVal = v; break;
+                case "shortcuts": shortcutsVal = v; break;
+                case "role": role = v.Str; break;
+                case "arialabel":
+                case "aria-label": ariaLabel = v.Str; break;
                 case "options": optionsVal = v; break;
                 case "min": min = v.Num; break;
                 case "max": max = v.Num; break;
@@ -925,6 +979,16 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         if (selectedRow is not null) sb.AppendLine($"{inner}SelectedRow = {Quote(selectedRow)},");
         if (onSort is not null) sb.AppendLine($"{inner}OnSort = {Quote(onSort)},");
         if (onRowClick is not null) sb.AppendLine($"{inner}OnRowClick = {Quote(onRowClick)},");
+        if (onDrop is not null) sb.AppendLine($"{inner}OnDrop = {Quote(onDrop)},");
+        if (draggable is not null) sb.AppendLine($"{inner}Draggable = {Quote(draggable)},");
+        if (dragData is not null) sb.AppendLine($"{inner}DragData = {Quote(dragData)},");
+        if (tooltip is not null) sb.AppendLine($"{inner}Tooltip = {Quote(tooltip)},");
+        var tplMenu = EmitTemplateContextMenu(contextMenuVal);
+        if (tplMenu is not null) sb.AppendLine($"{inner}ContextMenu = {tplMenu},");
+        var tplShortcuts = EmitTemplateShortcuts(shortcutsVal);
+        if (tplShortcuts is not null) sb.AppendLine($"{inner}Shortcuts = {tplShortcuts},");
+        if (role is not null) sb.AppendLine($"{inner}Role = {Quote(role)},");
+        if (ariaLabel is not null) sb.AppendLine($"{inner}AriaLabel = {Quote(ariaLabel)},");
         var tplOpts = EmitSelectOptions(optionsVal);
         if (tplOpts is not null) sb.AppendLine($"{inner}Options = {tplOpts},");
         if (min.HasValue) sb.AppendLine($"{inner}Min = {FmtFloat(min.Value)},");
@@ -1196,6 +1260,88 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var patCs = !string.IsNullOrEmpty(pattern) ? Quote(pattern!) : "null";
         var msgCs = !string.IsNullOrEmpty(message) ? Quote(message!) : "null";
         return $"new ValidationRules({(required ? "true" : "false")}, {minCs}, {maxCs}, {patCs}, {msgCs})";
+    }
+
+    private static string? EmitTypedContextMenu(JVal? menuVal, TypedExpressionCompiler compiler, Dictionary<string, ScopedVar> scope)
+    {
+        if (menuVal is null || menuVal.Kind != JKind.Array || menuVal.Items is null || menuVal.Items.Count == 0)
+            return null;
+
+        var items = new List<string>();
+        foreach (var item in menuVal.Items)
+        {
+            if (item.Kind != JKind.Object) continue;
+            var sep = GetProp(item, "separator")?.BoolVal ?? false;
+            var danger = GetProp(item, "danger")?.BoolVal ?? false;
+            var labelRaw = AsString(GetProp(item, "label") ?? GetProp(item, "text")) ?? string.Empty;
+            var labelCs = compiler.CompileInterpolation(labelRaw, scope, item.Line);
+            var onClickRaw = GetProp(item, "onclick")?.Str;
+            string syncCs = "null", asyncCs = "null";
+            if (!string.IsNullOrWhiteSpace(onClickRaw))
+            {
+                var (lambda, isAsync, ok) = compiler.CompileAction(onClickRaw!, scope, item.Line);
+                if (ok && lambda is not null)
+                {
+                    if (isAsync) asyncCs = lambda;
+                    else syncCs = lambda;
+                }
+            }
+            var onClickLit = onClickRaw is not null ? Quote(onClickRaw) : "null";
+            items.Add($"new ContextMenuItem({labelCs}, {onClickLit}, {(danger ? "true" : "false")}, {(sep ? "true" : "false")}, {syncCs}, {asyncCs})");
+        }
+        return $"new ContextMenuItem[] {{ {string.Join(", ", items)} }}";
+    }
+
+    private static string? EmitTemplateContextMenu(JVal? menuVal)
+    {
+        if (menuVal is null || menuVal.Kind != JKind.Array || menuVal.Items is null || menuVal.Items.Count == 0)
+            return null;
+
+        var items = new List<string>();
+        foreach (var item in menuVal.Items)
+        {
+            if (item.Kind != JKind.Object) continue;
+            var sep = GetProp(item, "separator")?.BoolVal ?? false;
+            var danger = GetProp(item, "danger")?.BoolVal ?? false;
+            var label = AsString(GetProp(item, "label") ?? GetProp(item, "text")) ?? string.Empty;
+            var onClick = GetProp(item, "onclick")?.Str;
+            var onClickLit = onClick is not null ? Quote(onClick) : "null";
+            items.Add($"new ContextMenuItem({Quote(label)}, {onClickLit}, {(danger ? "true" : "false")}, {(sep ? "true" : "false")})");
+        }
+        return $"new ContextMenuItem[] {{ {string.Join(", ", items)} }}";
+    }
+
+    private static string? EmitTypedShortcuts(JVal? scVal, TypedExpressionCompiler compiler, Dictionary<string, ScopedVar> scope)
+    {
+        if (scVal is null || scVal.Kind != JKind.Object || scVal.Props is null || scVal.Props.Count == 0)
+            return null;
+
+        var entries = new List<string>();
+        foreach (var (k, v) in scVal.Props)
+        {
+            if (v.Kind != JKind.String || string.IsNullOrWhiteSpace(v.Str)) continue;
+            var (lambda, isAsync, ok) = compiler.CompileAction(v.Str!, scope, v.Line);
+            if (!ok || lambda is null) continue;
+            var actCs = isAsync ? $"() => _ = ({lambda})()" : lambda;
+            entries.Add($"[ShortcutNormalizer.Normalize({Quote(k)})] = {actCs}");
+        }
+        if (entries.Count == 0) return null;
+        return $"new Dictionary<string, Action>(System.StringComparer.OrdinalIgnoreCase) {{ {string.Join(", ", entries)} }}";
+    }
+
+    private static string? EmitTemplateShortcuts(JVal? scVal)
+    {
+        if (scVal is null || scVal.Kind != JKind.Object || scVal.Props is null || scVal.Props.Count == 0)
+            return null;
+
+        var entries = new List<string>();
+        foreach (var (k, v) in scVal.Props)
+        {
+            if (v.Kind != JKind.String || string.IsNullOrWhiteSpace(v.Str)) continue;
+            entries.Add($"[ShortcutNormalizer.Normalize({Quote(k)})] = {Quote(v.Str!)}");
+        }
+        if (entries.Count == 0) return null;
+        return $"new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase) {{ {string.Join(", ", entries)} }}";
     }
 
     private static string? EmitTableColumns(JVal? cols)

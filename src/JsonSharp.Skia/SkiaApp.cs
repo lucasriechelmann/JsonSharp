@@ -37,6 +37,13 @@ public sealed class SkiaApp : IDisposable
     private bool _forceRepaint = true;
     private double _caretBlinkTimer;
     private bool _caretVisible = true;
+    private UiNode? _dragCandidate;
+    private float _dragOriginX;
+    private float _dragOriginY;
+    private UiNode? _tooltipCandidate;
+    private double _tooltipDwellSeconds;
+    private float _lastMouseX;
+    private float _lastMouseY;
 
     public SkiaApp(UiSession session, SkiaWindowOptions? options = null)
     {
@@ -278,6 +285,21 @@ public sealed class SkiaApp : IDisposable
             _caretVisible = true;
         }
 
+        if (_tooltipCandidate is not null && _session.ActiveDrag is null && _session.ActiveContextMenu is null)
+        {
+            _tooltipDwellSeconds += delta;
+            if (_tooltipDwellSeconds >= 0.42 && _session.ActiveTooltip is null && !string.IsNullOrWhiteSpace(_tooltipCandidate.Tooltip))
+            {
+                _session.ActiveTooltip = new JsonSharp.Core.Markup.ActiveTooltipState
+                {
+                    Text = _tooltipCandidate.Tooltip!,
+                    AnchorX = _lastMouseX,
+                    AnchorY = _lastMouseY
+                };
+                _forceRepaint = true;
+            }
+        }
+
         if (!sessionUpdated && !_forceRepaint)
             return;
 
@@ -289,7 +311,16 @@ public sealed class SkiaApp : IDisposable
         var scaleY = fbSize.Y / (float)winSize.Y;
         canvas.Scale(scaleX, scaleY);
 
-        _renderer.Render(canvas, _session.Root, logicalViewport, _session.LastError, _caretVisible, _session.Toasts.Snapshot());
+        _renderer.Render(
+            canvas,
+            _session.Root,
+            logicalViewport,
+            _session.LastError,
+            _caretVisible,
+            _session.Toasts.Snapshot(),
+            _session.ActiveContextMenu,
+            _session.ActiveDrag,
+            _session.ActiveTooltip);
 
         canvas.Restore();
         canvas.Flush();
@@ -299,6 +330,77 @@ public sealed class SkiaApp : IDisposable
 
     private void OnMouseMove(IMouse mouse, Vector2 position)
     {
+        _lastMouseX = position.X;
+        _lastMouseY = position.Y;
+
+        // Context menu hover takes priority when open
+        if (_session.ActiveContextMenu is { } menu)
+        {
+            var nextIdx = HitTester.HitTestContextMenuItem(menu, position.X, position.Y);
+            if (nextIdx != menu.HoveredIndex)
+            {
+                menu.HoveredIndex = nextIdx;
+                _forceRepaint = true;
+            }
+            return;
+        }
+
+        // Drag-and-drop initiation & tracking
+        if (_dragCandidate is not null)
+        {
+            var dx = position.X - _dragOriginX;
+            var dy = position.Y - _dragOriginY;
+            if (_session.ActiveDrag is null && (dx * dx + dy * dy) > 36f)
+            {
+                _session.ActiveDrag = new JsonSharp.Core.Markup.ActiveDragState
+                {
+                    SourceNode = _dragCandidate,
+                    Payload = _dragCandidate.DragData ?? _dragCandidate.Key ?? _dragCandidate.NodeId,
+                    PreviewLabel = ExtractDragLabel(_dragCandidate),
+                    CursorX = position.X,
+                    CursorY = position.Y
+                };
+                _session.ActiveTooltip = null;
+                _tooltipCandidate = null;
+            }
+
+            if (_session.ActiveDrag is { } drag)
+            {
+                drag.CursorX = position.X;
+                drag.CursorY = position.Y;
+                var nextTarget = HitTester.HitTestDropTarget(_session.Root, position.X, position.Y, drag.SourceNode);
+                if (!ReferenceEquals(drag.HoveredDropTarget, nextTarget))
+                {
+                    if (drag.HoveredDropTarget is not null)
+                        drag.HoveredDropTarget.IsDropHovered = false;
+                    drag.HoveredDropTarget = nextTarget;
+                    if (drag.HoveredDropTarget is not null)
+                        drag.HoveredDropTarget.IsDropHovered = true;
+                }
+                _forceRepaint = true;
+                return;
+            }
+        }
+
+        // Tooltip hover candidate tracking
+        var tipNode = HitTester.HitTestTooltip(_session.Root, position.X, position.Y);
+        if (!ReferenceEquals(tipNode, _tooltipCandidate))
+        {
+            _tooltipCandidate = tipNode;
+            _tooltipDwellSeconds = 0;
+            if (_session.ActiveTooltip is not null)
+            {
+                _session.ActiveTooltip = null;
+                _forceRepaint = true;
+            }
+        }
+        else if (_session.ActiveTooltip is not null)
+        {
+            _session.ActiveTooltip = null;
+            _tooltipDwellSeconds = 0;
+            _forceRepaint = true;
+        }
+
         var res = _hitTester.OnPointerMove(_session.Root, position.X, position.Y);
         if (res.DraggedSlider is not null)
         {
@@ -318,7 +420,38 @@ public sealed class SkiaApp : IDisposable
 
     private void OnMouseDown(IMouse mouse, MouseButton button)
     {
+        _session.ActiveTooltip = null;
+        _tooltipDwellSeconds = 0;
+
+        if (button == MouseButton.Right)
+        {
+            _session.CloseContextMenu();
+            var owner = HitTester.HitTestContextMenuOwner(_session.Root, mouse.Position.X, mouse.Position.Y);
+            if (owner is not null)
+            {
+                _session.OpenContextMenu(owner, mouse.Position.X, mouse.Position.Y);
+                _forceRepaint = true;
+            }
+            return;
+        }
+
         if (button != MouseButton.Left) return;
+
+        if (_session.ActiveContextMenu is { } menu)
+        {
+            var idx = HitTester.HitTestContextMenuItem(menu, mouse.Position.X, mouse.Position.Y);
+            if (idx >= 0)
+                _session.DispatchContextMenuItem(idx);
+            else
+                _session.CloseContextMenu();
+            _forceRepaint = true;
+            return;
+        }
+
+        _dragCandidate = HitTester.HitTestDraggable(_session.Root, mouse.Position.X, mouse.Position.Y);
+        _dragOriginX = mouse.Position.X;
+        _dragOriginY = mouse.Position.Y;
+
         var res = _hitTester.OnPointerDown(_session.Root, mouse.Position.X, mouse.Position.Y);
         ResetCaretBlink();
         if (res.SelectedDropdown is not null && res.SelectedOptionValue is not null)
@@ -386,6 +519,21 @@ public sealed class SkiaApp : IDisposable
     private void OnMouseUp(IMouse mouse, MouseButton button)
     {
         if (button != MouseButton.Left) return;
+
+        if (_session.ActiveDrag is { } drag)
+        {
+            var target = drag.HoveredDropTarget;
+            if (target is not null)
+                target.IsDropHovered = false;
+            _session.ActiveDrag = null;
+            _dragCandidate = null;
+            if (target is not null)
+                _session.DispatchDrop(target, drag.Payload);
+            _forceRepaint = true;
+            return;
+        }
+        _dragCandidate = null;
+
         var res = _hitTester.OnPointerUp(_session.Root, mouse.Position.X, mouse.Position.Y);
         if (res.ClickedNode is not null)
         {
@@ -447,8 +595,28 @@ public sealed class SkiaApp : IDisposable
     private void OnKeyDown(IKeyboard keyboard, Key key, int scancode)
     {
         var shift = keyboard.IsKeyPressed(Key.ShiftLeft) || keyboard.IsKeyPressed(Key.ShiftRight);
+        var alt = keyboard.IsKeyPressed(Key.AltLeft) || keyboard.IsKeyPressed(Key.AltRight);
         var ctrl = keyboard.IsKeyPressed(Key.ControlLeft) || keyboard.IsKeyPressed(Key.ControlRight) ||
                    keyboard.IsKeyPressed(Key.SuperLeft) || keyboard.IsKeyPressed(Key.SuperRight);
+
+        if (key == Key.Escape && _session.CloseContextMenu())
+        {
+            _forceRepaint = true;
+            return;
+        }
+
+        // Global shortcuts (Ctrl/Alt chords — preserve Ctrl+A/C/V/X inside focused TextInput)
+        var isEditingInput = _hitTester.FocusedNode is { IsTextInput: true };
+        var isTextEditChord = isEditingInput && ctrl && !shift && !alt && key is Key.A or Key.C or Key.V or Key.X;
+        if ((ctrl || alt) && !isTextEditChord)
+        {
+            var chord = FormatShortcutChord(ctrl, shift, alt, key);
+            if (!string.IsNullOrEmpty(chord) && _session.DispatchShortcut(chord))
+            {
+                _forceRepaint = true;
+                return;
+            }
+        }
 
         // Global Tab / Shift+Tab focus cycling across all interactive controls
         if (key == Key.Tab)
@@ -626,6 +794,44 @@ public sealed class SkiaApp : IDisposable
             _session.MarkTreeDirty();
             _forceRepaint = true;
         }
+    }
+
+    private static string ExtractDragLabel(UiNode node)
+    {
+        if (!string.IsNullOrWhiteSpace(node.AriaLabel)) return node.AriaLabel!;
+        if (!string.IsNullOrWhiteSpace(node.Label)) return node.Label!;
+        if (!string.IsNullOrWhiteSpace(node.Text)) return node.Text!;
+        foreach (var child in node.Children)
+        {
+            if (child.Type.Equals("Text", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(child.Text))
+                return child.Text!;
+        }
+        return node.DragData ?? "Item";
+    }
+
+    private static string FormatShortcutChord(bool ctrl, bool shift, bool alt, Key key)
+    {
+        string? k = key switch
+        {
+            >= Key.A and <= Key.Z => key.ToString(),
+            >= Key.Number0 and <= Key.Number9 => ((int)(key - Key.Number0)).ToString(),
+            >= Key.F1 and <= Key.F12 => key.ToString(),
+            Key.Slash => "/",
+            Key.Space => "Space",
+            Key.Enter or Key.KeypadEnter => "Enter",
+            Key.Escape => "Escape",
+            Key.Backspace => "Backspace",
+            Key.Delete => "Delete",
+            _ => null
+        };
+        if (k is null) return string.Empty;
+
+        var parts = new List<string>(4);
+        if (ctrl) parts.Add("Ctrl");
+        if (shift) parts.Add("Shift");
+        if (alt) parts.Add("Alt");
+        parts.Add(k);
+        return string.Join('+', parts);
     }
 
     private void MoveCaret(UiNode input, int nextIndex, bool extendSelection)
