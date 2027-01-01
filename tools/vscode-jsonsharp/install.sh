@@ -2,11 +2,12 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Remove any old manual symlink so VS Code installs the VSIX cleanly
-OLD_LINK="$HOME/.vscode/extensions/jsonsharp.vscode-jsonsharp-0.2.0"
-if [ -L "$OLD_LINK" ]; then
-  rm -f "$OLD_LINK"
-fi
+# Remove any old manual symlinks so VS Code installs the VSIX cleanly
+for OLD_LINK in "$HOME/.vscode/extensions/jsonsharp.vscode-jsonsharp-"*; do
+  if [ -L "$OLD_LINK" ]; then
+    rm -f "$OLD_LINK"
+  fi
+done
 
 VSIX_PATH="$(python3 "$SCRIPT_DIR/package-vsix.py")"
 echo "Packaged VSIX: $VSIX_PATH"

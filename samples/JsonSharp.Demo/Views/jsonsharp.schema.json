@@ -14,6 +14,10 @@
         "$schema": {
           "type": "string"
         },
+        "$model": {
+          "type": "string",
+          "description": "Fully-qualified C# model type name for zero-reflection compiled bindings (e.g. \u0027JsonSharp.Demo.DemoState\u0027)."
+        },
         "type": {
           "type": "string",
           "enum": [
@@ -23,6 +27,8 @@
             "Text",
             "Button",
             "TextInput",
+            "Toggle",
+            "Slider",
             "ScrollView",
             "Spacer",
             "Slot",
@@ -53,7 +59,7 @@
         },
         "label": {
           "type": "string",
-          "description": "Button label with optional {{expression}} interpolation."
+          "description": "Button or Toggle label with optional {{expression}} interpolation."
         },
         "placeholder": {
           "type": "string",
@@ -61,7 +67,19 @@
         },
         "bind": {
           "type": "string",
-          "description": "Two-way state binding path for TextInput (e.g. \u0027newTaskText\u0027)."
+          "description": "Two-way state binding path for TextInput, Toggle, or Slider."
+        },
+        "min": {
+          "type": "number",
+          "description": "Minimum value for Slider."
+        },
+        "max": {
+          "type": "number",
+          "description": "Maximum value for Slider."
+        },
+        "step": {
+          "type": "number",
+          "description": "Step increment for Slider."
         },
         "onClick": {
           "type": "string",
@@ -191,15 +209,78 @@
         },
         "background": {
           "type": "string",
-          "description": "Hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or named color."
+          "description": "Hex color (#RGB, #RRGGBB, #RRGGBBAA), named color, @themeToken, or {{expression}}.",
+          "examples": [
+            "@accent",
+            "@accentHover",
+            "@accentPressed",
+            "@accentText",
+            "@bg",
+            "@border",
+            "@borderDone",
+            "@danger",
+            "@muted",
+            "@purple",
+            "@shadow",
+            "@subtle",
+            "@success",
+            "@surface",
+            "@surfaceAlt",
+            "@surfaceHover",
+            "@surfacePressed",
+            "@text",
+            "@warning"
+          ]
         },
         "color": {
           "type": "string",
-          "description": "Hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or named color."
+          "description": "Hex color (#RGB, #RRGGBB, #RRGGBBAA), named color, @themeToken, or {{expression}}.",
+          "examples": [
+            "@accent",
+            "@accentHover",
+            "@accentPressed",
+            "@accentText",
+            "@bg",
+            "@border",
+            "@borderDone",
+            "@danger",
+            "@muted",
+            "@purple",
+            "@shadow",
+            "@subtle",
+            "@success",
+            "@surface",
+            "@surfaceAlt",
+            "@surfaceHover",
+            "@surfacePressed",
+            "@text",
+            "@warning"
+          ]
         },
         "borderColor": {
           "type": "string",
-          "description": "Hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or named color."
+          "description": "Hex color (#RGB, #RRGGBB, #RRGGBBAA), named color, @themeToken, or {{expression}}.",
+          "examples": [
+            "@accent",
+            "@accentHover",
+            "@accentPressed",
+            "@accentText",
+            "@bg",
+            "@border",
+            "@borderDone",
+            "@danger",
+            "@muted",
+            "@purple",
+            "@shadow",
+            "@subtle",
+            "@success",
+            "@surface",
+            "@surfaceAlt",
+            "@surfaceHover",
+            "@surfacePressed",
+            "@text",
+            "@warning"
+          ]
         },
         "borderWidth": {
           "type": "number"
@@ -240,6 +321,13 @@
               "pattern": "\\{\\{.*\\}\\}"
             }
           ]
+        },
+        "shadow": {
+          "description": "Drop shadow object { x, y, blur, color } or string \u00270 4 14 @shadow\u0027."
+        },
+        "transition": {
+          "type": "object",
+          "description": "Implicit animation durations in ms (e.g. { \u0022background\u0022: 160, \u0022width\u0022: 220 })."
         }
       }
     }

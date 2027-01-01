@@ -1,9 +1,33 @@
 using System.Text;
 using System.Text.Json;
+using JsonSharp.Core.Components;
+using JsonSharp.Core.HotReload;
+using JsonSharp.Core.Styling;
 using JsonSharp.PreviewHost;
 
 Console.InputEncoding = Encoding.UTF8;
 Console.OutputEncoding = Encoding.UTF8;
+
+if (args.Length >= 2 && args[0].Equals("--schema", StringComparison.OrdinalIgnoreCase))
+{
+    var outSchemaPath = args[1];
+    var registry = new ComponentRegistry();
+    var dir = Path.GetDirectoryName(Path.GetFullPath(outSchemaPath));
+    if (!string.IsNullOrEmpty(dir))
+    {
+        var compDir = Path.Combine(dir, "Components");
+        if (Directory.Exists(compDir))
+            registry.LoadComponentsFromDirectory(compDir);
+    }
+    var themeFile = !string.IsNullOrEmpty(dir) ? Path.Combine(dir, "theme.json") : null;
+    var theme = themeFile is not null && File.Exists(themeFile)
+        ? UiTheme.LoadFromFile(themeFile)
+        : UiTheme.CreateDefault();
+
+    SchemaExporter.WriteSchemaToFile(outSchemaPath, registry, theme);
+    Console.WriteLine($"Wrote schema -> {outSchemaPath}");
+    return 0;
+}
 
 using var engine = new PreviewEngine();
 

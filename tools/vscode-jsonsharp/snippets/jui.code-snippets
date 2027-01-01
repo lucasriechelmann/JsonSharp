@@ -1,0 +1,126 @@
+{
+  "JsonSharp Column": {
+    "prefix": "jui-col",
+    "description": "JsonSharp vertical Column container",
+    "body": [
+      "{",
+      "  \"type\": \"Column\",",
+      "  \"style\": { \"gap\": ${1:12}, \"padding\": ${2:16}, \"background\": \"${3:@surface}\", \"borderRadius\": ${4:12} },",
+      "  \"children\": [",
+      "    $0",
+      "  ]",
+      "}"
+    ]
+  },
+  "JsonSharp Row": {
+    "prefix": "jui-row",
+    "description": "JsonSharp horizontal Row container",
+    "body": [
+      "{",
+      "  \"type\": \"Row\",",
+      "  \"style\": { \"gap\": ${1:12}, \"align\": \"${2|center,start,end,stretch|}\", \"justify\": \"${3|start,space-between,center,end|}\" },",
+      "  \"children\": [",
+      "    $0",
+      "  ]",
+      "}"
+    ]
+  },
+  "JsonSharp Text": {
+    "prefix": "jui-text",
+    "description": "JsonSharp styled Text element",
+    "body": [
+      "{",
+      "  \"type\": \"Text\",",
+      "  \"text\": \"${1:Hello {{name}}}\",",
+      "  \"style\": { \"fontSize\": ${2:16}, \"color\": \"${3:@text}\", \"fontWeight\": \"${4|normal,medium,semibold,bold|}\" }",
+      "}"
+    ]
+  },
+  "JsonSharp Button": {
+    "prefix": "jui-button",
+    "description": "JsonSharp interactive Button with hover & transition",
+    "body": [
+      "{",
+      "  \"type\": \"Button\",",
+      "  \"label\": \"${1:Click Me}\",",
+      "  \"onClick\": \"${2:HandleClick}\",",
+      "  \"style\": {",
+      "    \"background\": \"${3:@accent}\",",
+      "    \"color\": \"${4:@accentText}\",",
+      "    \"padding\": [10, 18],",
+      "    \"borderRadius\": 8,",
+      "    \"transition\": { \"background\": 150 }",
+      "  },",
+      "  \"hoverStyle\": { \"background\": \"${5:@accentHover}\" }",
+      "}"
+    ]
+  },
+  "JsonSharp TextInput": {
+    "prefix": "jui-input",
+    "description": "JsonSharp two-way bound TextInput",
+    "body": [
+      "{",
+      "  \"type\": \"TextInput\",",
+      "  \"bind\": \"${1:inputText}\",",
+      "  \"placeholder\": \"${2:Type here...}\",",
+      "  \"onSubmit\": \"${3:Submit}\",",
+      "  \"style\": { \"flex\": 1, \"background\": \"@surface\", \"color\": \"@text\", \"borderColor\": \"@border\", \"borderWidth\": 1, \"borderRadius\": 8 },",
+      "  \"focusStyle\": { \"borderColor\": \"@accent\", \"borderWidth\": 2 }",
+      "}"
+    ]
+  },
+  "JsonSharp Toggle": {
+    "prefix": "jui-toggle",
+    "description": "JsonSharp animated Toggle switch",
+    "body": [
+      "{",
+      "  \"type\": \"Toggle\",",
+      "  \"bind\": \"${1:isEnabled}\",",
+      "  \"label\": \"${2:Enabled}\",",
+      "  \"style\": { \"background\": \"@accent\", \"borderColor\": \"@surfaceAlt\", \"color\": \"@text\" }",
+      "}"
+    ]
+  },
+  "JsonSharp Slider": {
+    "prefix": "jui-slider",
+    "description": "JsonSharp draggable Slider",
+    "body": [
+      "{",
+      "  \"type\": \"Slider\",",
+      "  \"bind\": \"${1:value}\",",
+      "  \"min\": ${2:0},",
+      "  \"max\": ${3:100},",
+      "  \"step\": ${4:1},",
+      "  \"style\": { \"width\": 160, \"background\": \"@accent\", \"borderColor\": \"@surfaceAlt\" }",
+      "}"
+    ]
+  },
+  "JsonSharp ScrollView": {
+    "prefix": "jui-scroll",
+    "description": "JsonSharp scrollable list container",
+    "body": [
+      "{",
+      "  \"type\": \"ScrollView\",",
+      "  \"style\": { \"flex\": 1, \"padding\": 12, \"gap\": 8, \"background\": \"@surface\", \"borderRadius\": 12 },",
+      "  \"children\": [",
+      "    $0",
+      "  ]",
+      "}"
+    ]
+  },
+  "JsonSharp For Loop Item": {
+    "prefix": "jui-for",
+    "description": "JsonSharp keyed for-loop Row",
+    "body": [
+      "{",
+      "  \"type\": \"Row\",",
+      "  \"for\": \"${1:item} in ${2:items}\",",
+      "  \"key\": \"{{${1:item}.${3:id}}}\",",
+      "  \"style\": { \"padding\": [10, 14], \"gap\": 10, \"background\": \"@bg\", \"borderRadius\": 8, \"align\": \"center\" },",
+      "  \"children\": [",
+      "    { \"type\": \"Text\", \"text\": \"{{${1:item}.${4:title}}}\", \"style\": { \"color\": \"@text\" } }",
+      "  ]",
+      "}"
+    ]
+  }
+}

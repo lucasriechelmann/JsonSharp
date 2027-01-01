@@ -1,18 +1,24 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using JsonSharp.Core.Components;
+using JsonSharp.Core.Styling;
 
 namespace JsonSharp.Core.HotReload;
 
 public static class SchemaExporter
 {
-    public static string GenerateJsonSchema(ComponentRegistry? registry = null)
+    public static string GenerateJsonSchema(ComponentRegistry? registry = null, UiTheme? theme = null)
     {
         registry ??= new ComponentRegistry();
+        theme ??= UiTheme.CreateDefault();
 
         var typeNames = new JsonArray();
         foreach (var desc in registry.Descriptors)
             typeNames.Add(desc.Name);
+
+        var tokenSuggestions = new JsonArray();
+        foreach (var tokenName in theme.GetTokenNames())
+            tokenSuggestions.Add("@" + tokenName);
 
         var lengthSchema = new JsonObject
         {
@@ -52,7 +58,8 @@ public static class SchemaExporter
         var colorSchema = new JsonObject
         {
             ["type"] = "string",
-            ["description"] = "Hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or named color."
+            ["description"] = "Hex color (#RGB, #RRGGBB, #RRGGBBAA), named color, @themeToken, or {{expression}}.",
+            ["examples"] = tokenSuggestions
         };
 
         var styleDef = new JsonObject
@@ -167,11 +174,11 @@ public static class SchemaExporter
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
-    public static void WriteSchemaToFile(string path, ComponentRegistry? registry = null)
+    public static void WriteSchemaToFile(string path, ComponentRegistry? registry = null, UiTheme? theme = null)
     {
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
-        File.WriteAllText(path, GenerateJsonSchema(registry));
+        File.WriteAllText(path, GenerateJsonSchema(registry, theme));
     }
 }

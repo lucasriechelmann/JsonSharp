@@ -19,6 +19,7 @@ OUT_VSIX = EXT_DIR / f"{PUBLISHER}.{NAME}-{VERSION}.vsix"
 CONTENT_TYPES_XML = """<?xml version="1.0" encoding="utf-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension=".json" ContentType="application/json" />
+  <Default Extension=".code-snippets" ContentType="application/json" />
   <Default Extension=".js" ContentType="application/javascript" />
   <Default Extension=".html" ContentType="text/html" />
   <Default Extension=".md" ContentType="text/markdown" />
@@ -56,8 +57,11 @@ MANIFEST_XML = f"""<?xml version="1.0" encoding="utf-8"?>
 INCLUDE_FILES = [
     "package.json",
     "extension.js",
+    "intellisense.js",
     "README.md",
     "media/visualizer.html",
+    "schemas/jsonsharp.schema.json",
+    "snippets/jui.code-snippets",
 ]
 
 with zipfile.ZipFile(OUT_VSIX, "w", zipfile.ZIP_DEFLATED) as zf:

@@ -6,6 +6,7 @@ const cp = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
+const { registerIntelliSense } = require('./intellisense');
 
 /**
  * Persistent NDJSON client communicating with tools/JsonSharp.PreviewHost (.NET 11 + SkiaSharp).
@@ -323,6 +324,8 @@ function activate(context) {
   const output = vscode.window.createOutputChannel('JsonSharp Visualizer');
   const hostClient = new PreviewHostClient(output);
   const manager = new VisualizerPanelManager(context, hostClient, output);
+
+  registerIntelliSense(context);
 
   context.subscriptions.push(
     output,

@@ -125,4 +125,15 @@ public sealed class UiTheme
     }
 
     public IEnumerable<string> PaletteNames => _palettes.Keys;
+
+    public IEnumerable<string> GetTokenNames()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var palette in _palettes.Values)
+        {
+            foreach (var key in palette.Keys)
+                set.Add(key);
+        }
+        return set.OrderBy(k => k, StringComparer.OrdinalIgnoreCase);
+    }
 }

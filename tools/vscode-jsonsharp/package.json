@@ -1,18 +1,20 @@
 {
   "name": "vscode-jsonsharp",
-  "displayName": "JsonSharp Live Visualizer",
-  "description": "Pixel-accurate live SkiaSharp preview, layout box inspector, node tree, and mock state editor for JsonSharp (.jui.json) UI markup.",
-  "version": "0.2.0",
+  "displayName": "JsonSharp Live Visualizer & IntelliSense",
+  "description": "Pixel-accurate live SkiaSharp preview, layout inspector, C# $model & @theme IntelliSense, inline color swatches, and widget snippets for JsonSharp (.jui.json) UI markup.",
+  "version": "0.3.0",
   "publisher": "jsonsharp",
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
     "Visualization",
-    "Programming Languages"
+    "Programming Languages",
+    "Snippets"
   ],
   "activationEvents": [
     "onCommand:jsonsharp.openVisualizer",
+    "onLanguage:jsonc",
     "workspaceContains:**/*.jui.json"
   ],
   "main": "./extension.js",
@@ -24,6 +26,18 @@
           "*.jui.json",
           "*.preview.json"
         ]
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": "*.jui.json",
+        "url": "./schemas/jsonsharp.schema.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "jsonc",
+        "path": "./snippets/jui.code-snippets"
       }
     ],
     "commands": [

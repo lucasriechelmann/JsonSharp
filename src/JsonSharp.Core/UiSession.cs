@@ -125,7 +125,7 @@ public sealed class UiSession : IDisposable
         if (writeJsonSchema && !string.IsNullOrEmpty(viewDir))
         {
             var schemaPath = Path.Combine(viewDir, "jsonsharp.schema.json");
-            SchemaExporter.WriteSchemaToFile(schemaPath, registry);
+            SchemaExporter.WriteSchemaToFile(schemaPath, registry, theme);
         }
 
         var session = new UiSession(
