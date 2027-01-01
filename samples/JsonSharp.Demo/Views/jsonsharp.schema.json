@@ -51,7 +51,10 @@
             "Slot",
             "RouterOutlet",
             "FilterTab",
-            "StatCard"
+            "StatCard",
+            "DataPage",
+            "SettingsPage",
+            "TasksPage"
           ]
         },
         {
@@ -496,7 +499,10 @@
                 "Slot",
                 "RouterOutlet",
                 "FilterTab",
-                "StatCard"
+                "StatCard",
+                "DataPage",
+                "SettingsPage",
+                "TasksPage"
               ]
             },
             {
@@ -1007,6 +1013,7 @@
                 "@muted",
                 "@purple",
                 "@shadow",
+                "@subtext",
                 "@subtle",
                 "@success",
                 "@surface",
@@ -1039,6 +1046,7 @@
                 "@muted",
                 "@purple",
                 "@shadow",
+                "@subtext",
                 "@subtle",
                 "@success",
                 "@surface",
@@ -1071,6 +1079,7 @@
                 "@muted",
                 "@purple",
                 "@shadow",
+                "@subtext",
                 "@subtle",
                 "@success",
                 "@surface",
