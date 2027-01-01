@@ -26,7 +26,9 @@ public sealed class UiSession : IDisposable
     private readonly CompiledViewBuilder? _compiledBuilder;
     private readonly ConcurrentQueue<Action> _dispatchQueue = new();
     private readonly HashSet<string> _busyNodeIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ElementOverrides> _elementOverrides = new(StringComparer.OrdinalIgnoreCase);
     private readonly ToastHub _toasts;
+    private string? _pendingFocusId;
 
     private ElementTemplate _template;
     private LayoutEngine _layoutEngine;
@@ -52,6 +54,310 @@ public sealed class UiSession : IDisposable
     public bool NeedsRedraw => _treeDirty || _layoutDirty || _paintDirty || !_dispatchQueue.IsEmpty || _toasts.HasActiveToasts;
 
     public event Action? Invalidated;
+    public event Action<UiNode?>? FocusChanged;
+
+    /// <summary>Returns a code-behind handle to the element with the specified <c>id</c>.</summary>
+    public ElementRef Element(string id) => new(this, id);
+
+    /// <summary>Indexer shorthand for <see cref="Element(string)"/> (e.g. <c>session["resetBtn"].Background = "#22C55E"</c>).</summary>
+    public ElementRef this[string id] => new(this, id);
+
+    /// <summary>Finds a live <see cref="UiNode"/> in the current tree by its <c>id</c> (case-insensitive).</summary>
+    public UiNode? FindById(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+            return null;
+        lock (_sync)
+        {
+            return _root is null ? null : FindNodeRecursive(_root, id);
+        }
+    }
+
+    internal ElementOverrides? TryGetOverrides(string id)
+    {
+        lock (_sync)
+        {
+            return _elementOverrides.TryGetValue(id, out var ov) ? ov : null;
+        }
+    }
+
+    internal void MutateOverride(string id, Action<ElementOverrides> mutator)
+    {
+        lock (_sync)
+        {
+            if (!_elementOverrides.TryGetValue(id, out var ov))
+            {
+                ov = new ElementOverrides();
+                _elementOverrides[id] = ov;
+            }
+            mutator(ov);
+            _treeDirty = true;
+            _paintDirty = true;
+        }
+        Invalidated?.Invoke();
+    }
+
+    public void ClearOverrides(string id)
+    {
+        bool removed;
+        lock (_sync)
+        {
+            removed = _elementOverrides.Remove(id);
+            if (removed)
+            {
+                _treeDirty = true;
+                _paintDirty = true;
+            }
+        }
+        if (removed)
+            Invalidated?.Invoke();
+    }
+
+    public void ClearAllOverrides()
+    {
+        bool hadAny;
+        lock (_sync)
+        {
+            hadAny = _elementOverrides.Count > 0;
+            _elementOverrides.Clear();
+            if (hadAny)
+            {
+                _treeDirty = true;
+                _paintDirty = true;
+            }
+        }
+        if (hadAny)
+            Invalidated?.Invoke();
+    }
+
+    public bool FocusElement(string id)
+    {
+        UiNode? target;
+        lock (_sync)
+        {
+            if (_root is null)
+            {
+                _pendingFocusId = id;
+                _paintDirty = true;
+                return true;
+            }
+
+            target = FindNodeRecursive(_root, id);
+            if (target is null || !target.IsFocusable)
+                return false;
+
+            ClearFocusFlags(_root);
+            target.IsFocused = true;
+            _pendingFocusId = null;
+            _paintDirty = true;
+        }
+
+        FocusChanged?.Invoke(target);
+        Invalidated?.Invoke();
+        return true;
+    }
+
+    public bool ClearFocus()
+    {
+        lock (_sync)
+        {
+            _pendingFocusId = null;
+            if (_root is not null)
+                ClearFocusFlags(_root);
+            _paintDirty = true;
+        }
+
+        FocusChanged?.Invoke(null);
+        Invalidated?.Invoke();
+        return true;
+    }
+
+    public bool SelectAllText(string id)
+    {
+        if (!FocusElement(id))
+            return false;
+
+        lock (_sync)
+        {
+            var node = _root is null ? null : FindNodeRecursive(_root, id);
+            if (node is null || !node.IsTextInput)
+                return false;
+            var len = (node.Text ?? string.Empty).Length;
+            node.SelectionAnchor = 0;
+            node.CaretIndex = len;
+            _paintDirty = true;
+        }
+        Invalidated?.Invoke();
+        return true;
+    }
+
+    public bool ScrollElementTo(string id, float offsetY)
+    {
+        lock (_sync)
+        {
+            var node = _root is null ? null : FindNodeRecursive(_root, id);
+            if (node is null || !node.IsScrollable)
+                return false;
+            var clamped = Math.Clamp(offsetY, 0f, node.MaxScrollY);
+            if (MathF.Abs(clamped - node.ScrollOffsetY) < 0.01f)
+                return false;
+            node.ScrollOffsetY = clamped;
+            if (node.IsVirtualList)
+                _treeDirty = true;
+            _paintDirty = true;
+        }
+        Invalidated?.Invoke();
+        return true;
+    }
+
+    public bool ScrollElementIntoView(string id)
+    {
+        lock (_sync)
+        {
+            if (_root is null)
+                return false;
+
+            var path = new List<UiNode>();
+            if (!FindNodePath(_root, id, path) || path.Count < 2)
+                return false;
+
+            var target = path[^1];
+            UiNode? scrollParent = null;
+            for (int i = path.Count - 2; i >= 0; i--)
+            {
+                if (path[i].IsScrollable)
+                {
+                    scrollParent = path[i];
+                    break;
+                }
+            }
+
+            if (scrollParent is null)
+                return false;
+
+            var pad = scrollParent.Style.Padding ?? Thickness.Zero;
+            var viewTop = scrollParent.Bounds.Y + pad.Top;
+            var viewHeight = MathF.Max(1f, scrollParent.Bounds.Height - pad.Vertical);
+            var viewBottom = viewTop + viewHeight;
+
+            var targetTop = target.Bounds.Y;
+            var targetBottom = target.Bounds.Y + target.Bounds.Height;
+
+            float nextScroll = scrollParent.ScrollOffsetY;
+            if (targetTop < viewTop)
+                nextScroll -= (viewTop - targetTop);
+            else if (targetBottom > viewBottom)
+                nextScroll += (targetBottom - viewBottom);
+            else
+                return false;
+
+            nextScroll = Math.Clamp(nextScroll, 0f, scrollParent.MaxScrollY);
+            if (MathF.Abs(nextScroll - scrollParent.ScrollOffsetY) < 0.01f)
+                return false;
+
+            scrollParent.ScrollOffsetY = nextScroll;
+            if (scrollParent.IsVirtualList)
+                _treeDirty = true;
+            _paintDirty = true;
+        }
+        Invalidated?.Invoke();
+        return true;
+    }
+
+    private static UiNode? FindNodeRecursive(UiNode node, string id)
+    {
+        if (string.Equals(node.NodeId, id, StringComparison.OrdinalIgnoreCase))
+            return node;
+        for (int i = 0; i < node.Children.Count; i++)
+        {
+            var found = FindNodeRecursive(node.Children[i], id);
+            if (found is not null)
+                return found;
+        }
+        return null;
+    }
+
+    private static bool FindNodePath(UiNode node, string id, List<UiNode> path)
+    {
+        path.Add(node);
+        if (string.Equals(node.NodeId, id, StringComparison.OrdinalIgnoreCase))
+            return true;
+        for (int i = 0; i < node.Children.Count; i++)
+        {
+            if (FindNodePath(node.Children[i], id, path))
+                return true;
+        }
+        path.RemoveAt(path.Count - 1);
+        return false;
+    }
+
+    private static void ClearFocusFlags(UiNode node)
+    {
+        node.IsFocused = false;
+        for (int i = 0; i < node.Children.Count; i++)
+            ClearFocusFlags(node.Children[i]);
+    }
+
+    private void ApplyOverridesToTree(UiNode node)
+    {
+        if (_elementOverrides.Count == 0)
+            return;
+
+        if (_elementOverrides.TryGetValue(node.NodeId, out var ov))
+        {
+            if (ov.Text is not null) node.Text = ov.Text;
+            if (ov.Label is not null) node.Label = ov.Label;
+            if (ov.Placeholder is not null) node.Placeholder = ov.Placeholder;
+            if (ov.Tooltip is not null) node.Tooltip = ov.Tooltip;
+            if (ov.ErrorText is not null) node.ExplicitErrorText = string.IsNullOrWhiteSpace(ov.ErrorText) ? null : ov.ErrorText;
+            if (ov.IsDisabled.HasValue) node.IsDisabled = ov.IsDisabled.Value;
+            if (ov.IsChecked.HasValue)
+            {
+                node.IsChecked = ov.IsChecked.Value;
+                node.ToggleProgress = ov.IsChecked.Value ? 1f : 0f;
+            }
+            if (ov.NumericValue.HasValue) node.NumericValue = ov.NumericValue.Value;
+
+            if (ov.StyleOverlay is not null)
+                node.Style = node.Style.Merge(ov.StyleOverlay);
+
+            if (ov.DynamicStyles is { Count: > 0 })
+            {
+                var style = node.Style;
+                foreach (var kv in ov.DynamicStyles)
+                    style = StylePropertyApplier.Apply(style, kv.Key, kv.Value, Theme);
+                node.Style = style;
+            }
+
+            if (ov.HasAnyClickHandler)
+                node.HasExternalClickHandler = true;
+
+            if (ov.OverrideNodeChildrenFactory is not null)
+            {
+                node.Children.Clear();
+                node.Children.AddRange(ov.OverrideNodeChildrenFactory(Theme, StyleSheet, _registry, State));
+            }
+            else if (ov.OverrideTemplates is not null)
+            {
+                node.Children.Clear();
+                for (int i = 0; i < ov.OverrideTemplates.Count; i++)
+                {
+                    node.Children.AddRange(_reconciler.BuildSubtree(ov.OverrideTemplates[i], State, Theme, StyleSheet, $"{node.NodeId}/child", i));
+                }
+            }
+        }
+
+        for (int i = node.Children.Count - 1; i >= 0; i--)
+        {
+            var child = node.Children[i];
+            if (_elementOverrides.TryGetValue(child.NodeId, out var childOv) && childOv.IsVisible == false)
+            {
+                node.Children.RemoveAt(i);
+                continue;
+            }
+            ApplyOverridesToTree(child);
+        }
+    }
 
     public UiSession(
         ElementTemplate initialTemplate,
@@ -86,6 +392,53 @@ public sealed class UiSession : IDisposable
             _watcher.Reloaded += OnHotReloaded;
             _watcher.ReloadFailed += OnHotReloadError;
         }
+    }
+
+    /// <summary>
+    /// Creates a pure C# <see cref="UiSession"/> using the Fluent UI Builder without any JSON files.
+    /// </summary>
+    public static UiSession FromBuilder(
+        Func<Builder.ElementBuilder> viewBuilder,
+        object? state = null,
+        ComponentRegistry? registry = null,
+        UiTheme? theme = null,
+        ITextMeasurer? textMeasurer = null,
+        StyleSheet? styleSheet = null,
+        string? baseDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(viewBuilder);
+        return FromCompiled(
+            (st, reg, th, ss) => viewBuilder().Build(th, ss, reg, st),
+            state,
+            registry,
+            theme,
+            textMeasurer,
+            styleSheet,
+            baseDirectory);
+    }
+
+    /// <summary>
+    /// Creates a strongly-typed pure C# <see cref="UiSession"/> using the Fluent UI Builder without any JSON files.
+    /// </summary>
+    public static UiSession FromBuilder<TState>(
+        Func<TState, Builder.ElementBuilder> viewBuilder,
+        TState state,
+        ComponentRegistry? registry = null,
+        UiTheme? theme = null,
+        ITextMeasurer? textMeasurer = null,
+        StyleSheet? styleSheet = null,
+        string? baseDirectory = null) where TState : class
+    {
+        ArgumentNullException.ThrowIfNull(viewBuilder);
+        ArgumentNullException.ThrowIfNull(state);
+        return FromCompiled(
+            (st, reg, th, ss) => viewBuilder((TState)st!).Build(th, ss, reg, st),
+            state,
+            registry,
+            theme,
+            textMeasurer,
+            styleSheet,
+            baseDirectory);
     }
 
     public static UiSession FromCompiled(
@@ -346,15 +699,27 @@ public sealed class UiSession : IDisposable
                         if (_compiledBuilder is not null)
                         {
                             var built = _compiledBuilder(State, _registry, Theme, StyleSheet);
+                            ApplyOverridesToTree(built);
                             result = TreeReconciler.ReconcileBuiltTree(built, _root);
                         }
                         else
                         {
-                            result = _reconciler.Reconcile(_template, State, _root, Theme, StyleSheet);
+                            result = _reconciler.Reconcile(_template, State, _root, Theme, StyleSheet, ApplyOverridesToTree);
                         }
                     }
 
                     _root = result.Root;
+                    if (_pendingFocusId is not null && _root is not null)
+                    {
+                        var pendingTarget = FindNodeRecursive(_root, _pendingFocusId);
+                        _pendingFocusId = null;
+                        if (pendingTarget is not null && pendingTarget.IsFocusable)
+                        {
+                            ClearFocusFlags(_root);
+                            pendingTarget.IsFocused = true;
+                            FocusChanged?.Invoke(pendingTarget);
+                        }
+                    }
                     if (result.LayoutDirty) _layoutDirty = true;
                     if (result.PaintDirty) _paintDirty = true;
                 }
@@ -551,18 +916,19 @@ public sealed class UiSession : IDisposable
             else if (!string.IsNullOrWhiteSpace(node.OnClick) && ExpressionEvaluator.InvokeActionWithResult(node.OnClick, State, node.Scope, out var toggleRes))
                 ObserveAsyncAction(node, toggleRes, node.OnClick);
 
+            InvokeExternalClickHandlers(node);
             MarkTreeDirty();
             return true;
         }
 
+        bool handled = false;
         if (node.CompiledOnClickAsync is not null)
         {
             try
             {
                 var t = node.CompiledOnClickAsync();
                 ObserveAsyncAction(node, t, node.OnClick ?? "Action");
-                MarkTreeDirty();
-                return true;
+                handled = true;
             }
             catch (Exception ex)
             {
@@ -570,14 +936,12 @@ public sealed class UiSession : IDisposable
                 return false;
             }
         }
-
-        if (node.CompiledOnClick is not null)
+        else if (node.CompiledOnClick is not null)
         {
             try
             {
                 node.CompiledOnClick();
-                MarkTreeDirty();
-                return true;
+                handled = true;
             }
             catch (Exception ex)
             {
@@ -585,25 +949,66 @@ public sealed class UiSession : IDisposable
                 return false;
             }
         }
-
-        if (string.IsNullOrWhiteSpace(node.OnClick))
-            return false;
-
-        try
+        else if (!string.IsNullOrWhiteSpace(node.OnClick))
         {
-            var invoked = ExpressionEvaluator.InvokeActionWithResult(node.OnClick, State, node.Scope, out var result);
-            if (invoked)
+            try
             {
-                ObserveAsyncAction(node, result, node.OnClick);
-                MarkTreeDirty();
+                var invoked = ExpressionEvaluator.InvokeActionWithResult(node.OnClick, State, node.Scope, out var result);
+                if (invoked)
+                {
+                    ObserveAsyncAction(node, result, node.OnClick);
+                    handled = true;
+                }
             }
-            return invoked;
+            catch (Exception ex)
+            {
+                SetError($"Action '{node.OnClick}' failed: {ex.Message}");
+                return false;
+            }
         }
-        catch (Exception ex)
+
+        if (InvokeExternalClickHandlers(node))
+            handled = true;
+
+        if (handled)
+            MarkTreeDirty();
+
+        return handled;
+    }
+
+    private bool InvokeExternalClickHandlers(UiNode node)
+    {
+        List<Action>? syncHandlers = null;
+        List<Func<Task>>? asyncHandlers = null;
+        lock (_sync)
         {
-            SetError($"Action '{node.OnClick}' failed: {ex.Message}");
-            return false;
+            if (_elementOverrides.TryGetValue(node.NodeId, out var ov))
+            {
+                if (ov.ClickHandlers is { Count: > 0 })
+                    syncHandlers = [.. ov.ClickHandlers];
+                if (ov.ClickAsyncHandlers is { Count: > 0 })
+                    asyncHandlers = [.. ov.ClickAsyncHandlers];
+            }
         }
+
+        bool invoked = false;
+        if (syncHandlers is not null)
+        {
+            foreach (var h in syncHandlers)
+            {
+                try { h(); invoked = true; }
+                catch (Exception ex) { SetError($"Element '{node.NodeId}' Click handler failed: {ex.Message}"); }
+            }
+        }
+        if (asyncHandlers is not null)
+        {
+            foreach (var h in asyncHandlers)
+            {
+                try { ObserveAsyncAction(node, h(), $"{node.NodeId}.Click"); invoked = true; }
+                catch (Exception ex) { SetError($"Element '{node.NodeId}' async Click handler failed: {ex.Message}"); }
+            }
+        }
+        return invoked;
     }
 
     public bool SelectDropdownOption(UiNode selectNode, string value)
@@ -693,6 +1098,21 @@ public sealed class UiSession : IDisposable
             }
         }
 
+        List<Action<string>>? textHandlers = null;
+        lock (_sync)
+        {
+            if (_elementOverrides.TryGetValue(inputNode.NodeId, out var ov) && ov.TextChangedHandlers is { Count: > 0 })
+                textHandlers = [.. ov.TextChangedHandlers];
+        }
+        if (textHandlers is not null)
+        {
+            foreach (var h in textHandlers)
+            {
+                try { h(newText); }
+                catch (Exception ex) { SetError($"Element '{inputNode.NodeId}' TextChanged handler failed: {ex.Message}"); }
+            }
+        }
+
         MarkTreeDirty();
         return true;
     }
@@ -705,14 +1125,14 @@ public sealed class UiSession : IDisposable
         if (!ValidateNode(inputNode))
             return false;
 
+        bool handled = false;
         if (inputNode.CompiledOnSubmitAsync is not null)
         {
             try
             {
                 var t = inputNode.CompiledOnSubmitAsync();
                 ObserveAsyncAction(inputNode, t, inputNode.OnSubmit ?? "Submit");
-                MarkTreeDirty();
-                return true;
+                handled = true;
             }
             catch (Exception ex)
             {
@@ -720,14 +1140,12 @@ public sealed class UiSession : IDisposable
                 return false;
             }
         }
-
-        if (inputNode.CompiledOnSubmit is not null)
+        else if (inputNode.CompiledOnSubmit is not null)
         {
             try
             {
                 inputNode.CompiledOnSubmit();
-                MarkTreeDirty();
-                return true;
+                handled = true;
             }
             catch (Exception ex)
             {
@@ -735,25 +1153,54 @@ public sealed class UiSession : IDisposable
                 return false;
             }
         }
-
-        if (string.IsNullOrWhiteSpace(inputNode.OnSubmit))
-            return false;
-
-        try
+        else if (!string.IsNullOrWhiteSpace(inputNode.OnSubmit))
         {
-            var invoked = ExpressionEvaluator.InvokeActionWithResult(inputNode.OnSubmit, State, inputNode.Scope, out var result);
-            if (invoked)
+            try
             {
-                ObserveAsyncAction(inputNode, result, inputNode.OnSubmit);
-                MarkTreeDirty();
+                var invoked = ExpressionEvaluator.InvokeActionWithResult(inputNode.OnSubmit, State, inputNode.Scope, out var result);
+                if (invoked)
+                {
+                    ObserveAsyncAction(inputNode, result, inputNode.OnSubmit);
+                    handled = true;
+                }
             }
-            return invoked;
+            catch (Exception ex)
+            {
+                SetError($"Submit action '{inputNode.OnSubmit}' failed: {ex.Message}");
+                return false;
+            }
         }
-        catch (Exception ex)
+
+        List<Action>? submitHandlers = null;
+        List<Func<Task>>? submitAsyncHandlers = null;
+        lock (_sync)
         {
-            SetError($"Submit action '{inputNode.OnSubmit}' failed: {ex.Message}");
-            return false;
+            if (_elementOverrides.TryGetValue(inputNode.NodeId, out var ov))
+            {
+                if (ov.SubmitHandlers is { Count: > 0 }) submitHandlers = [.. ov.SubmitHandlers];
+                if (ov.SubmitAsyncHandlers is { Count: > 0 }) submitAsyncHandlers = [.. ov.SubmitAsyncHandlers];
+            }
         }
+        if (submitHandlers is not null)
+        {
+            foreach (var h in submitHandlers)
+            {
+                try { h(); handled = true; }
+                catch (Exception ex) { SetError($"Element '{inputNode.NodeId}' Submit handler failed: {ex.Message}"); }
+            }
+        }
+        if (submitAsyncHandlers is not null)
+        {
+            foreach (var h in submitAsyncHandlers)
+            {
+                try { ObserveAsyncAction(inputNode, h(), $"{inputNode.NodeId}.Submit"); handled = true; }
+                catch (Exception ex) { SetError($"Element '{inputNode.NodeId}' async Submit handler failed: {ex.Message}"); }
+            }
+        }
+
+        if (handled)
+            MarkTreeDirty();
+        return handled;
     }
 
     public bool DispatchCloseModal(UiNode modalNode)

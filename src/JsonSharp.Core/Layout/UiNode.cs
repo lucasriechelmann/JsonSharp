@@ -69,6 +69,7 @@ public sealed class UiNode
     public Action<string>? CompiledOnDrop { get; set; }
     public IReadOnlyDictionary<string, Action>? CompiledShortcuts { get; set; }
     public Action<object?>? CompiledBindSetter { get; set; }
+    public bool HasExternalClickHandler { get; set; }
 
     public IReadOnlyDictionary<string, object?> Scope { get; set; } = EmptyScope;
     public UiStyle Style { get; set; } = UiStyle.Empty;
@@ -129,7 +130,8 @@ public sealed class UiNode
          Type.Equals("Button", StringComparison.OrdinalIgnoreCase) ||
          !string.IsNullOrEmpty(OnClick) ||
          CompiledOnClick is not null ||
-         CompiledOnClickAsync is not null);
+         CompiledOnClickAsync is not null ||
+         HasExternalClickHandler);
 
     public bool IsInteractive => IsFocusable;
 

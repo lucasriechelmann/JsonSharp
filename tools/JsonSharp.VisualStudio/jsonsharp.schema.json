@@ -1,0 +1,974 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "https://raw.githubusercontent.com/lucasriechelmann/JsonSharp/main/tools/vscode-jsonsharp/schemas/jsonsharp.schema.json",
+  "title": "JsonSharp UI Markup",
+  "description": "Declarative JSONC UI markup for JsonSharp (.NET 11).",
+  "type": "object",
+  "required": [
+    "type"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "$model": {
+      "type": "string",
+      "description": "Fully-qualified C# model type name for zero-reflection compiled bindings (e.g. \u0027JsonSharp.Demo.DemoState\u0027)."
+    },
+    "type": {
+      "description": "Built-in or custom component type name.",
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "Column",
+            "Row",
+            "Grid",
+            "Wrap",
+            "Box",
+            "Text",
+            "Button",
+            "TextInput",
+            "Toggle",
+            "Slider",
+            "Select",
+            "Image",
+            "Svg",
+            "Modal",
+            "ScrollView",
+            "VirtualList",
+            "Table",
+            "Spacer",
+            "Slot"
+          ]
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "id": {
+      "type": "string",
+      "description": "Optional stable element identifier."
+    },
+    "class": {
+      "description": "Global stylesheet class name(s) from styles.json (space-separated string, array, or {{expr}}).",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "key": {
+      "type": "string",
+      "description": "Stable key expression for keyed diffing inside \u0027for\u0027 loops."
+    },
+    "if": {
+      "type": "string",
+      "description": "Vue/Angular-style conditional expression (e.g. \u0027count \u003E= 5\u0027)."
+    },
+    "for": {
+      "type": "string",
+      "description": "Loop directive: \u0027item in items\u0027 or \u0027(item, index) in items\u0027."
+    },
+    "text": {
+      "type": "string",
+      "description": "Text content with optional {{expression}} interpolation."
+    },
+    "label": {
+      "type": "string",
+      "description": "Button or Toggle label with optional {{expression}} interpolation."
+    },
+    "placeholder": {
+      "type": "string",
+      "description": "Placeholder hint shown inside an empty TextInput."
+    },
+    "bind": {
+      "type": "string",
+      "description": "Two-way state binding path for TextInput, Toggle, or Slider."
+    },
+    "src": {
+      "type": "string",
+      "description": "Image file path (relative to Views directory or absolute) for Image widget."
+    },
+    "fit": {
+      "type": "string",
+      "enum": [
+        "contain",
+        "cover",
+        "fill"
+      ],
+      "description": "Aspect ratio fit mode for Image widget."
+    },
+    "path": {
+      "type": "string",
+      "description": "SVG path data (\u0027d\u0027) for vector Svg widget."
+    },
+    "viewBox": {
+      "type": "string",
+      "description": "SVG viewBox (e.g. \u00270 0 24 24\u0027)."
+    },
+    "strokeWidth": {
+      "type": "number",
+      "description": "Stroke width for outlined Svg paths."
+    },
+    "fill": {
+      "type": "boolean",
+      "description": "Whether to fill the Svg path (defaults to true unless strokeWidth is set)."
+    },
+    "columns": {
+      "description": "Column count (integer) for Grid, or array of column definitions { key, header, width, flex, sortable, align } for Table.",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "array"
+        }
+      ]
+    },
+    "items": {
+      "type": "string",
+      "description": "Collection expression bound to Table rows (e.g. \u0027filteredBacklog\u0027)."
+    },
+    "itemHeight": {
+      "type": "number",
+      "minimum": 16,
+      "description": "Fixed row height in pixels for VirtualList or Table."
+    },
+    "rowHeight": {
+      "type": "number",
+      "minimum": 16,
+      "description": "Alias for itemHeight on Table."
+    },
+    "headerHeight": {
+      "type": "number",
+      "minimum": 20,
+      "description": "Sticky header height in pixels for Table."
+    },
+    "overscan": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Extra rows buffered above and below the VirtualList viewport."
+    },
+    "rowKey": {
+      "type": "string",
+      "description": "Property name identifying each row for Table selection highlight (e.g. \u0027id\u0027)."
+    },
+    "sortBy": {
+      "type": "string",
+      "description": "Active sorted column key (supports {{expression}}) for Table."
+    },
+    "sortDir": {
+      "type": "string",
+      "description": "Sort direction (\u0027asc\u0027 or \u0027desc\u0027, supports {{expression}}) for Table."
+    },
+    "selectedRow": {
+      "type": "string",
+      "description": "Selected row key expression (e.g. \u0027{{selectedRowId}}\u0027) for Table."
+    },
+    "onSort": {
+      "type": "string",
+      "description": "Action invoked with column key when clicking a sortable Table header."
+    },
+    "onRowClick": {
+      "type": "string",
+      "description": "Action invoked with clicked row item when clicking a Table row."
+    },
+    "draggable": {
+      "description": "Boolean or {{expression}} enabling pointer drag-and-drop on this element.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "dragData": {
+      "type": "string",
+      "description": "Payload string carried during drag-and-drop (e.g. \u0027{{task.id}}\u0027)."
+    },
+    "onDrop": {
+      "type": "string",
+      "description": "Drop handler receiving $dragData (e.g. \u0027ReorderTask($dragData, task.id)\u0027)."
+    },
+    "tooltip": {
+      "type": "string",
+      "description": "Hover tooltip text (supports {{expression}} interpolation)."
+    },
+    "contextMenu": {
+      "type": "array",
+      "description": "Right-click context menu items: { label, onClick, danger, separator }."
+    },
+    "shortcuts": {
+      "type": "object",
+      "description": "Map of keyboard shortcut chords (e.g. \u0027Ctrl\u002BK\u0027, \u0027Ctrl\u002B1\u0027) to state actions."
+    },
+    "role": {
+      "type": "string",
+      "description": "Accessibility ARIA role (e.g. \u0027button\u0027, \u0027navigation\u0027, \u0027dialog\u0027, \u0027list\u0027, \u0027table\u0027)."
+    },
+    "ariaLabel": {
+      "type": "string",
+      "description": "Accessible screen-reader label (supports {{expression}})."
+    },
+    "options": {
+      "type": "array",
+      "description": "Option strings or { value, label } objects for Select dropdown."
+    },
+    "min": {
+      "type": "number",
+      "description": "Minimum value for Slider."
+    },
+    "max": {
+      "type": "number",
+      "description": "Maximum value for Slider."
+    },
+    "step": {
+      "type": "number",
+      "description": "Step increment for Slider."
+    },
+    "onClick": {
+      "type": "string",
+      "description": "Sync or async Task method name/call expression on state (e.g. \u0027SyncTasksAsync\u0027 or \u0027Remove(item.id)\u0027)."
+    },
+    "onSubmit": {
+      "type": "string",
+      "description": "Sync or async Task action invoked when pressing Enter in a valid TextInput."
+    },
+    "onClose": {
+      "type": "string",
+      "description": "Action invoked when clicking Modal backdrop or pressing Escape."
+    },
+    "disabled": {
+      "description": "Boolean or {{expression}} disabling pointer and keyboard interaction.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "errorText": {
+      "type": "string",
+      "description": "Explicit validation error text (supports {{expression}}) shown below TextInput or Select."
+    },
+    "validation": {
+      "type": "object",
+      "description": "Declarative form validation rules for TextInput/Select.",
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "required": {
+      "type": "boolean",
+      "description": "Shorthand validation rule requiring non-empty input."
+    },
+    "minLength": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Shorthand minimum text length validation rule."
+    },
+    "maxLength": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Shorthand maximum text length validation rule."
+    },
+    "pattern": {
+      "type": "string",
+      "description": "Shorthand regex pattern validation rule."
+    },
+    "validationMessage": {
+      "type": "string",
+      "description": "Custom error message for shorthand validation rules."
+    },
+    "style": {
+      "$ref": "#/definitions/style"
+    },
+    "hoverStyle": {
+      "$ref": "#/definitions/style"
+    },
+    "pressedStyle": {
+      "$ref": "#/definitions/style"
+    },
+    "focusStyle": {
+      "$ref": "#/definitions/style"
+    },
+    "smStyle": {
+      "$ref": "#/definitions/style",
+      "description": "Responsive style applied when viewport width \u003C 640px."
+    },
+    "mdStyle": {
+      "$ref": "#/definitions/style",
+      "description": "Responsive style applied when viewport width is 640px\u20131023px."
+    },
+    "lgStyle": {
+      "$ref": "#/definitions/style",
+      "description": "Responsive style applied when viewport width \u003E= 1024px."
+    },
+    "children": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/element"
+      }
+    }
+  },
+  "definitions": {
+    "element": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "$model": {
+          "type": "string",
+          "description": "Fully-qualified C# model type name for zero-reflection compiled bindings (e.g. \u0027JsonSharp.Demo.DemoState\u0027)."
+        },
+        "type": {
+          "description": "Built-in or custom component type name.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "Column",
+                "Row",
+                "Grid",
+                "Wrap",
+                "Box",
+                "Text",
+                "Button",
+                "TextInput",
+                "Toggle",
+                "Slider",
+                "Select",
+                "Image",
+                "Svg",
+                "Modal",
+                "ScrollView",
+                "VirtualList",
+                "Table",
+                "Spacer",
+                "Slot"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "Optional stable element identifier."
+        },
+        "class": {
+          "description": "Global stylesheet class name(s) from styles.json (space-separated string, array, or {{expr}}).",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "key": {
+          "type": "string",
+          "description": "Stable key expression for keyed diffing inside \u0027for\u0027 loops."
+        },
+        "if": {
+          "type": "string",
+          "description": "Vue/Angular-style conditional expression (e.g. \u0027count \u003E= 5\u0027)."
+        },
+        "for": {
+          "type": "string",
+          "description": "Loop directive: \u0027item in items\u0027 or \u0027(item, index) in items\u0027."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text content with optional {{expression}} interpolation."
+        },
+        "label": {
+          "type": "string",
+          "description": "Button or Toggle label with optional {{expression}} interpolation."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Placeholder hint shown inside an empty TextInput."
+        },
+        "bind": {
+          "type": "string",
+          "description": "Two-way state binding path for TextInput, Toggle, or Slider."
+        },
+        "src": {
+          "type": "string",
+          "description": "Image file path (relative to Views directory or absolute) for Image widget."
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "contain",
+            "cover",
+            "fill"
+          ],
+          "description": "Aspect ratio fit mode for Image widget."
+        },
+        "path": {
+          "type": "string",
+          "description": "SVG path data (\u0027d\u0027) for vector Svg widget."
+        },
+        "viewBox": {
+          "type": "string",
+          "description": "SVG viewBox (e.g. \u00270 0 24 24\u0027)."
+        },
+        "strokeWidth": {
+          "type": "number",
+          "description": "Stroke width for outlined Svg paths."
+        },
+        "fill": {
+          "type": "boolean",
+          "description": "Whether to fill the Svg path (defaults to true unless strokeWidth is set)."
+        },
+        "columns": {
+          "description": "Column count (integer) for Grid, or array of column definitions { key, header, width, flex, sortable, align } for Table.",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "array"
+            }
+          ]
+        },
+        "items": {
+          "type": "string",
+          "description": "Collection expression bound to Table rows (e.g. \u0027filteredBacklog\u0027)."
+        },
+        "itemHeight": {
+          "type": "number",
+          "minimum": 16,
+          "description": "Fixed row height in pixels for VirtualList or Table."
+        },
+        "rowHeight": {
+          "type": "number",
+          "minimum": 16,
+          "description": "Alias for itemHeight on Table."
+        },
+        "headerHeight": {
+          "type": "number",
+          "minimum": 20,
+          "description": "Sticky header height in pixels for Table."
+        },
+        "overscan": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Extra rows buffered above and below the VirtualList viewport."
+        },
+        "rowKey": {
+          "type": "string",
+          "description": "Property name identifying each row for Table selection highlight (e.g. \u0027id\u0027)."
+        },
+        "sortBy": {
+          "type": "string",
+          "description": "Active sorted column key (supports {{expression}}) for Table."
+        },
+        "sortDir": {
+          "type": "string",
+          "description": "Sort direction (\u0027asc\u0027 or \u0027desc\u0027, supports {{expression}}) for Table."
+        },
+        "selectedRow": {
+          "type": "string",
+          "description": "Selected row key expression (e.g. \u0027{{selectedRowId}}\u0027) for Table."
+        },
+        "onSort": {
+          "type": "string",
+          "description": "Action invoked with column key when clicking a sortable Table header."
+        },
+        "onRowClick": {
+          "type": "string",
+          "description": "Action invoked with clicked row item when clicking a Table row."
+        },
+        "draggable": {
+          "description": "Boolean or {{expression}} enabling pointer drag-and-drop on this element.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "dragData": {
+          "type": "string",
+          "description": "Payload string carried during drag-and-drop (e.g. \u0027{{task.id}}\u0027)."
+        },
+        "onDrop": {
+          "type": "string",
+          "description": "Drop handler receiving $dragData (e.g. \u0027ReorderTask($dragData, task.id)\u0027)."
+        },
+        "tooltip": {
+          "type": "string",
+          "description": "Hover tooltip text (supports {{expression}} interpolation)."
+        },
+        "contextMenu": {
+          "type": "array",
+          "description": "Right-click context menu items: { label, onClick, danger, separator }."
+        },
+        "shortcuts": {
+          "type": "object",
+          "description": "Map of keyboard shortcut chords (e.g. \u0027Ctrl\u002BK\u0027, \u0027Ctrl\u002B1\u0027) to state actions."
+        },
+        "role": {
+          "type": "string",
+          "description": "Accessibility ARIA role (e.g. \u0027button\u0027, \u0027navigation\u0027, \u0027dialog\u0027, \u0027list\u0027, \u0027table\u0027)."
+        },
+        "ariaLabel": {
+          "type": "string",
+          "description": "Accessible screen-reader label (supports {{expression}})."
+        },
+        "options": {
+          "type": "array",
+          "description": "Option strings or { value, label } objects for Select dropdown."
+        },
+        "min": {
+          "type": "number",
+          "description": "Minimum value for Slider."
+        },
+        "max": {
+          "type": "number",
+          "description": "Maximum value for Slider."
+        },
+        "step": {
+          "type": "number",
+          "description": "Step increment for Slider."
+        },
+        "onClick": {
+          "type": "string",
+          "description": "Sync or async Task method name/call expression on state (e.g. \u0027SyncTasksAsync\u0027 or \u0027Remove(item.id)\u0027)."
+        },
+        "onSubmit": {
+          "type": "string",
+          "description": "Sync or async Task action invoked when pressing Enter in a valid TextInput."
+        },
+        "onClose": {
+          "type": "string",
+          "description": "Action invoked when clicking Modal backdrop or pressing Escape."
+        },
+        "disabled": {
+          "description": "Boolean or {{expression}} disabling pointer and keyboard interaction.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "errorText": {
+          "type": "string",
+          "description": "Explicit validation error text (supports {{expression}}) shown below TextInput or Select."
+        },
+        "validation": {
+          "type": "object",
+          "description": "Declarative form validation rules for TextInput/Select.",
+          "properties": {
+            "required": {
+              "type": "boolean"
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "pattern": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Shorthand validation rule requiring non-empty input."
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Shorthand minimum text length validation rule."
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Shorthand maximum text length validation rule."
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Shorthand regex pattern validation rule."
+        },
+        "validationMessage": {
+          "type": "string",
+          "description": "Custom error message for shorthand validation rules."
+        },
+        "style": {
+          "$ref": "#/definitions/style"
+        },
+        "hoverStyle": {
+          "$ref": "#/definitions/style"
+        },
+        "pressedStyle": {
+          "$ref": "#/definitions/style"
+        },
+        "focusStyle": {
+          "$ref": "#/definitions/style"
+        },
+        "smStyle": {
+          "$ref": "#/definitions/style",
+          "description": "Responsive style applied when viewport width \u003C 640px."
+        },
+        "mdStyle": {
+          "$ref": "#/definitions/style",
+          "description": "Responsive style applied when viewport width is 640px\u20131023px."
+        },
+        "lgStyle": {
+          "$ref": "#/definitions/style",
+          "description": "Responsive style applied when viewport width \u003E= 1024px."
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/element"
+          }
+        }
+      }
+    },
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "description": "Pixel number, \u0027100%\u0027, \u0027120px\u0027, \u0027auto\u0027, or a {{expression}} binding.",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "height": {
+          "description": "Pixel number, \u0027100%\u0027, \u0027120px\u0027, \u0027auto\u0027, or a {{expression}} binding.",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "minWidth": {
+          "type": "number"
+        },
+        "minHeight": {
+          "type": "number"
+        },
+        "maxWidth": {
+          "type": "number"
+        },
+        "maxHeight": {
+          "type": "number"
+        },
+        "flex": {
+          "type": "number",
+          "description": "Flex grow factor inside Row or Column."
+        },
+        "padding": {
+          "description": "Uniform number, [vertical, horizontal], or [left, top, right, bottom].",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "maxItems": 4
+            }
+          ]
+        },
+        "margin": {
+          "description": "Uniform number, [vertical, horizontal], or [left, top, right, bottom].",
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "maxItems": 4
+            }
+          ]
+        },
+        "gap": {
+          "type": "number",
+          "description": "Spacing between children in Row or Column."
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "stretch"
+          ]
+        },
+        "justify": {
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "space-between",
+            "space-around",
+            "space-evenly"
+          ]
+        },
+        "background": {
+          "description": "Hex color (#RGB, #RRGGBB, #RRGGBBAA), named color, @themeToken, or {{expression}}.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "@accent",
+                "@accentHover",
+                "@accentPressed",
+                "@accentText",
+                "@bg",
+                "@border",
+                "@borderDone",
+                "@danger",
+                "@muted",
+                "@purple",
+                "@shadow",
+                "@subtle",
+                "@success",
+                "@surface",
+                "@surfaceAlt",
+                "@surfaceHover",
+                "@surfacePressed",
+                "@text",
+                "@warning"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "color": {
+          "description": "Hex color (#RGB, #RRGGBB, #RRGGBBAA), named color, @themeToken, or {{expression}}.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "@accent",
+                "@accentHover",
+                "@accentPressed",
+                "@accentText",
+                "@bg",
+                "@border",
+                "@borderDone",
+                "@danger",
+                "@muted",
+                "@purple",
+                "@shadow",
+                "@subtle",
+                "@success",
+                "@surface",
+                "@surfaceAlt",
+                "@surfaceHover",
+                "@surfacePressed",
+                "@text",
+                "@warning"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "borderColor": {
+          "description": "Hex color (#RGB, #RRGGBB, #RRGGBBAA), named color, @themeToken, or {{expression}}.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "@accent",
+                "@accentHover",
+                "@accentPressed",
+                "@accentText",
+                "@bg",
+                "@border",
+                "@borderDone",
+                "@danger",
+                "@muted",
+                "@purple",
+                "@shadow",
+                "@subtle",
+                "@success",
+                "@surface",
+                "@surfaceAlt",
+                "@surfaceHover",
+                "@surfacePressed",
+                "@text",
+                "@warning"
+              ]
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "borderWidth": {
+          "type": "number"
+        },
+        "borderRadius": {
+          "type": "number"
+        },
+        "fontSize": {
+          "type": "number"
+        },
+        "fontWeight": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "medium",
+            "semibold",
+            "bold"
+          ]
+        },
+        "textAlign": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "fontFamily": {
+          "type": "string"
+        },
+        "opacity": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "scale": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "rotate": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "translateX": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "translateY": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "animation": {
+          "description": "Keyframe animation preset (\u0027spin\u0027, \u0027pulse\u0027, \u0027bounce\u0027, \u0027fadeIn\u0027, \u0027scaleIn\u0027, \u0027slideUp\u0027) or { name, duration, loop, easing }."
+        },
+        "shadow": {
+          "description": "Drop shadow object { x, y, blur, color } or string \u00270 4 14 @shadow\u0027."
+        },
+        "transition": {
+          "type": "object",
+          "description": "Implicit animation durations in ms (e.g. { \u0022background\u0022: 160, \u0022width\u0022: 220 })."
+        }
+      }
+    }
+  }
+}

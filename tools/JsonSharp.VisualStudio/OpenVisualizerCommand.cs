@@ -14,7 +14,7 @@ internal sealed class OpenVisualizerCommand : Command
 
     public override async Task ExecuteCommandAsync(IClientContext context, CancellationToken cancellationToken)
     {
-        await this.Extensibility.Shell().ShowToolWindowAsync<VisualizerToolWindow>(
+        await this.Extensibility.Shell().ShowToolWindowAsync<LivePreviewToolWindow>(
             activate: true,
             cancellationToken);
     }

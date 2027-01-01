@@ -1,0 +1,144 @@
+using JsonSharp.Core.Builder;
+using JsonSharp.Core.Markup;
+
+namespace JsonSharp.Core;
+
+/// <summary>
+/// Static entry point for the JsonSharp C# Fluent UI Builder.
+/// Import with <c>using static JsonSharp.Core.UI;</c> to construct complete layouts
+/// purely in C# without any JSON files, or to compose hybrid C# + JSON views.
+/// </summary>
+public static class UI
+{
+    // ── Layout Containers ────────────────────────────────────────────
+
+    public static ElementBuilder Column(params ElementBuilder?[] children) =>
+        new ElementBuilder("Column").Add(children);
+
+    public static ElementBuilder Column(IEnumerable<ElementBuilder?> children) =>
+        new ElementBuilder("Column").Add(children);
+
+    public static ElementBuilder Row(params ElementBuilder?[] children) =>
+        new ElementBuilder("Row").Add(children);
+
+    public static ElementBuilder Row(IEnumerable<ElementBuilder?> children) =>
+        new ElementBuilder("Row").Add(children);
+
+    public static ElementBuilder Grid(int columns, params ElementBuilder?[] children) =>
+        new ElementBuilder("Grid").Columns(columns).Add(children);
+
+    public static ElementBuilder Wrap(params ElementBuilder?[] children) =>
+        new ElementBuilder("Wrap").Add(children);
+
+    public static ElementBuilder Box(params ElementBuilder?[] children) =>
+        new ElementBuilder("Box").Add(children);
+
+    public static ElementBuilder ScrollView(params ElementBuilder?[] children) =>
+        new ElementBuilder("ScrollView").Add(children);
+
+    public static ElementBuilder VirtualList(float itemHeight = 40f, params ElementBuilder?[] children) =>
+        new ElementBuilder("VirtualList").ItemHeight(itemHeight).Add(children);
+
+    public static ElementBuilder Modal(params ElementBuilder?[] children) =>
+        new ElementBuilder("Modal").Add(children);
+
+    public static ElementBuilder Spacer(float flex = 1f) =>
+        new ElementBuilder("Spacer").Flex(flex);
+
+    // ── Controls ─────────────────────────────────────────────────────
+
+    public static ElementBuilder Text(string text) =>
+        new ElementBuilder("Text").Text(text);
+
+    public static ElementBuilder Button(string label) =>
+        new ElementBuilder("Button").Label(label);
+
+    public static ElementBuilder Button(string label, Action onClick) =>
+        new ElementBuilder("Button").Label(label).OnClick(onClick);
+
+    public static ElementBuilder Button(string label, Func<Task> onClickAsync) =>
+        new ElementBuilder("Button").Label(label).OnClick(onClickAsync);
+
+    public static ElementBuilder Button(params ElementBuilder?[] children) =>
+        new ElementBuilder("Button").Add(children);
+
+    public static ElementBuilder TextInput(string? placeholder = null) =>
+        placeholder is null ? new ElementBuilder("TextInput") : new ElementBuilder("TextInput").Placeholder(placeholder);
+
+    public static ElementBuilder TextInput(string? value, Action<string> onChanged, string? placeholder = null)
+    {
+        var b = new ElementBuilder("TextInput").BindText(value, onChanged);
+        if (placeholder is not null) b.Placeholder(placeholder);
+        return b;
+    }
+
+    public static ElementBuilder Toggle(string? label = null) =>
+        label is null ? new ElementBuilder("Toggle") : new ElementBuilder("Toggle").Label(label);
+
+    public static ElementBuilder Toggle(string label, bool isChecked, Action<bool> onChanged) =>
+        new ElementBuilder("Toggle").Label(label).BindChecked(isChecked, onChanged);
+
+    public static ElementBuilder Slider(float min = 0f, float max = 100f, float step = 1f) =>
+        new ElementBuilder("Slider").Min(min).Max(max).Step(step);
+
+    public static ElementBuilder Slider(float value, Action<float> onChanged, float min = 0f, float max = 100f, float step = 1f) =>
+        new ElementBuilder("Slider").Min(min).Max(max).Step(step).BindValue(value, onChanged);
+
+    public static ElementBuilder Select(IEnumerable<SelectOption> options, string? placeholder = null)
+    {
+        var b = new ElementBuilder("Select").Options(options);
+        if (placeholder is not null) b.Placeholder(placeholder);
+        return b;
+    }
+
+    public static ElementBuilder Select(string? selectedValue, Action<string> onChanged, IEnumerable<SelectOption> options, string? placeholder = null)
+    {
+        var b = new ElementBuilder("Select").Options(options).BindText(selectedValue, onChanged);
+        if (placeholder is not null) b.Placeholder(placeholder);
+        return b;
+    }
+
+    // ── Data & Media ─────────────────────────────────────────────────
+
+    public static ElementBuilder Image(string src, string fit = "contain") =>
+        new ElementBuilder("Image").Src(src).Fit(fit);
+
+    public static ElementBuilder Svg(string path, string viewBox = "0 0 24 24") =>
+        new ElementBuilder("Svg").SvgPath(path).ViewBox(viewBox);
+
+    public static ElementBuilder Table(IEnumerable<TableColumn> columns, IEnumerable<object?>? items = null)
+    {
+        var b = new ElementBuilder("Table").TableColumns(columns);
+        if (items is not null) b.Items(items);
+        return b;
+    }
+
+    /// <summary>Instantiates any custom JSON, C#, or custom Skia widget by type name.</summary>
+    public static ElementBuilder Component(string typeName, params ElementBuilder?[] children) =>
+        new ElementBuilder(typeName).Add(children);
+
+    // ── Control Flow Helpers ─────────────────────────────────────────
+
+    /// <summary>Conditionally includes a child element when <paramref name="condition"/> is true.</summary>
+    public static ElementBuilder? When(bool condition, Func<ElementBuilder?> factory) =>
+        condition ? factory() : null;
+
+    /// <summary>Conditionally includes a child element when <paramref name="condition"/> is true.</summary>
+    public static ElementBuilder? When(bool condition, ElementBuilder? element) =>
+        condition ? element : null;
+
+    /// <summary>Expands an enumerable into flattened sibling elements inside any container.</summary>
+    public static ElementBuilder ForEach<T>(IEnumerable<T> items, Func<T, ElementBuilder?> itemBuilder) =>
+        ElementBuilder.CreateFragment(items.Select(itemBuilder));
+
+    /// <summary>Expands an enumerable with index into flattened sibling elements inside any container.</summary>
+    public static ElementBuilder ForEach<T>(IEnumerable<T> items, Func<T, int, ElementBuilder?> itemBuilder) =>
+        ElementBuilder.CreateFragment(items.Select(itemBuilder));
+
+    /// <summary>Groups multiple sibling elements without introducing an extra layout container.</summary>
+    public static ElementBuilder Fragment(params ElementBuilder?[] children) =>
+        ElementBuilder.CreateFragment(children);
+
+    public static ElementBuilder Fragment(IEnumerable<ElementBuilder?> children) =>
+        ElementBuilder.CreateFragment(children);
+}

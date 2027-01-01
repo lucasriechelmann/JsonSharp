@@ -64,6 +64,17 @@ public sealed class ComponentRegistry
             SupportedProps: ["style", "hoverStyle", "pressedStyle", "focusStyle", "onClick"]);
     }
 
+    /// <summary>
+    /// Registers a reusable component built with the C# Fluent UI Builder so it can be used
+    /// inside <c>.jui.json</c> files or other C# views.
+    /// </summary>
+    public void RegisterCodeComponent(string name, Func<ElementTemplate, Builder.ElementBuilder> builder, string? description = null) =>
+        RegisterFactory(name, instance => builder(instance).ToTemplate(), description);
+
+    /// <summary>Registers a parameterless C# Fluent UI Builder component usable from JSON or C#.</summary>
+    public void RegisterCodeComponent(string name, Func<Builder.ElementBuilder> builder, string? description = null) =>
+        RegisterFactory(name, _ => builder().ToTemplate(), description);
+
     public int LoadComponentsFromDirectory(string directoryPath)
     {
         if (!Directory.Exists(directoryPath))
@@ -89,7 +100,18 @@ public sealed class ComponentRegistry
     {
         if (_factories.TryGetValue(instance.Type, out var factory))
         {
-            expanded = factory(instance);
+            var raw = factory(instance);
+            expanded = raw with
+            {
+                Id = instance.Id ?? raw.Id,
+                Key = instance.Key ?? raw.Key,
+                Class = CombineClasses(raw.Class, instance.Class),
+                Style = raw.Style.Merge(instance.Style),
+                DynamicStyle = MergeDynamicStyles(raw.DynamicStyle, instance.DynamicStyle),
+                OnClick = instance.OnClick ?? raw.OnClick,
+                OnSubmit = instance.OnSubmit ?? raw.OnSubmit,
+                SourceLine = instance.SourceLine ?? raw.SourceLine
+            };
             isJsonComponent = false;
             return true;
         }

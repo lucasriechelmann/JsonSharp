@@ -11,7 +11,7 @@ internal sealed class JsonSharpExtension : Extension
         Metadata = new(
             id: "JsonSharp.VisualStudio.9b4e3f21-6c84-4d19-9a10-7b6f2a3e5102",
             version: this.ExtensionAssemblyVersion,
-            publisherName: "JsonSharp",
+            publisherName: "Lucas Riechelmann Ramos",
             displayName: "JsonSharp Live Visualizer",
             description: "Pixel-accurate live SkiaSharp preview, node tree inspector, and mock state editor for JsonSharp (.jui.json) UI files.")
     };
@@ -20,6 +20,6 @@ internal sealed class JsonSharpExtension : Extension
     {
         base.InitializeServices(serviceCollection);
         serviceCollection.AddSingleton<PreviewHostBridge>();
-        serviceCollection.AddSingleton<VisualizerDataContext>();
+        serviceCollection.AddSingleton<PreviewContextRegistry>();
     }
 }

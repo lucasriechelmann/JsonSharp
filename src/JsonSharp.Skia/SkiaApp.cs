@@ -53,6 +53,11 @@ public sealed class SkiaApp : IDisposable
         _hitTester = new HitTester(_textMeasurer);
         _session.SetTextMeasurer(_textMeasurer);
         _session.Invalidated += () => _forceRepaint = true;
+        _session.FocusChanged += node =>
+        {
+            _hitTester.SetFocus(node);
+            _forceRepaint = true;
+        };
     }
 
     public SkiaApp RegisterWidget(string typeName, ICustomSkiaWidget widget)

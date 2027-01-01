@@ -78,4 +78,32 @@ public sealed class StyleSheetTests
         Assert.Equal(8f, resolved.Style.Gap);
         Assert.Equal(10f, resolved.Style.Padding!.Value.Left);
     }
+
+    [Fact]
+    public void InlineStaticHexColor_OverridesClassThemeToken()
+    {
+        var sheet = new StyleSheet();
+        sheet.LoadFromJson("""
+        {
+          "btn": {
+            "style": { "background": "@surfaceAlt", "color": "@text" }
+          }
+        }
+        """);
+
+        var tpl = JsonMarkupParser.Parse("""
+        {
+          "type": "Button",
+          "class": "btn",
+          "label": "Reset",
+          "style": { "background": "#22C55E" }
+        }
+        """);
+
+        var reconciler = new TreeReconciler();
+        var root = reconciler.Reconcile(tpl, new object(), null, UiTheme.CreateDefault(), sheet).Root;
+
+        Assert.Equal(UiColor.Parse("#22C55E"), root.Style.Background);
+        Assert.Equal(UiColor.Parse("#CDD6F4"), root.Style.Color);
+    }
 }

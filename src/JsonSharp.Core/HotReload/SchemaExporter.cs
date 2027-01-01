@@ -64,9 +64,12 @@ public static class SchemaExporter
 
         var colorSchema = new JsonObject
         {
-            ["type"] = "string",
             ["description"] = "Hex color (#RGB, #RRGGBB, #RRGGBBAA), named color, @themeToken, or {{expression}}.",
-            ["examples"] = tokenSuggestions
+            ["anyOf"] = new JsonArray
+            {
+                new JsonObject { ["type"] = "string", ["enum"] = tokenSuggestions },
+                new JsonObject { ["type"] = "string" }
+            }
         };
 
         var styleDef = new JsonObject
@@ -143,9 +146,12 @@ public static class SchemaExporter
                 ["$model"] = new JsonObject { ["type"] = "string", ["description"] = "Fully-qualified C# model type name for zero-reflection compiled bindings (e.g. 'JsonSharp.Demo.DemoState')." },
                 ["type"] = new JsonObject
                 {
-                    ["type"] = "string",
-                    ["enum"] = typeNames,
-                    ["description"] = "Built-in or custom component type name."
+                    ["description"] = "Built-in or custom component type name.",
+                    ["anyOf"] = new JsonArray
+                    {
+                        new JsonObject { ["type"] = "string", ["enum"] = typeNames },
+                        new JsonObject { ["type"] = "string" }
+                    }
                 },
                 ["id"] = new JsonObject { ["type"] = "string", ["description"] = "Optional stable element identifier." },
                 ["class"] = new JsonObject
@@ -153,7 +159,16 @@ public static class SchemaExporter
                     ["description"] = "Global stylesheet class name(s) from styles.json (space-separated string, array, or {{expr}}).",
                     ["oneOf"] = new JsonArray
                     {
-                        new JsonObject { ["type"] = "string", ["examples"] = classSuggestions },
+                        classSuggestions.Count > 0
+                            ? new JsonObject
+                            {
+                                ["anyOf"] = new JsonArray
+                                {
+                                    new JsonObject { ["type"] = "string", ["enum"] = classSuggestions },
+                                    new JsonObject { ["type"] = "string" }
+                                }
+                            }
+                            : new JsonObject { ["type"] = "string" },
                         new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } }
                     }
                 },
@@ -241,29 +256,31 @@ public static class SchemaExporter
                 ["maxLength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "Shorthand maximum text length validation rule." },
                 ["pattern"] = new JsonObject { ["type"] = "string", ["description"] = "Shorthand regex pattern validation rule." },
                 ["validationMessage"] = new JsonObject { ["type"] = "string", ["description"] = "Custom error message for shorthand validation rules." },
-                ["style"] = new JsonObject { ["$ref"] = "#/$defs/style" },
-                ["hoverStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
-                ["pressedStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
-                ["focusStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
-                ["smStyle"] = new JsonObject { ["$ref"] = "#/$defs/style", ["description"] = "Responsive style applied when viewport width < 640px." },
-                ["mdStyle"] = new JsonObject { ["$ref"] = "#/$defs/style", ["description"] = "Responsive style applied when viewport width is 640px–1023px." },
-                ["lgStyle"] = new JsonObject { ["$ref"] = "#/$defs/style", ["description"] = "Responsive style applied when viewport width >= 1024px." },
+                ["style"] = new JsonObject { ["$ref"] = "#/definitions/style" },
+                ["hoverStyle"] = new JsonObject { ["$ref"] = "#/definitions/style" },
+                ["pressedStyle"] = new JsonObject { ["$ref"] = "#/definitions/style" },
+                ["focusStyle"] = new JsonObject { ["$ref"] = "#/definitions/style" },
+                ["smStyle"] = new JsonObject { ["$ref"] = "#/definitions/style", ["description"] = "Responsive style applied when viewport width < 640px." },
+                ["mdStyle"] = new JsonObject { ["$ref"] = "#/definitions/style", ["description"] = "Responsive style applied when viewport width is 640px–1023px." },
+                ["lgStyle"] = new JsonObject { ["$ref"] = "#/definitions/style", ["description"] = "Responsive style applied when viewport width >= 1024px." },
                 ["children"] = new JsonObject
                 {
                     ["type"] = "array",
-                    ["items"] = new JsonObject { ["$ref"] = "#/$defs/element" }
+                    ["items"] = new JsonObject { ["$ref"] = "#/definitions/element" }
                 }
             }
         };
 
         var root = new JsonObject
         {
-            ["$schema"] = "https://json-schema.org/draft/2020-12/schema",
-            ["$id"] = "https://jsonsharp.dev/schema/v0.1/jsonsharp.schema.json",
+            ["$schema"] = "http://json-schema.org/draft-04/schema#",
+            ["id"] = "https://raw.githubusercontent.com/lucasriechelmann/JsonSharp/main/tools/vscode-jsonsharp/schemas/jsonsharp.schema.json",
             ["title"] = "JsonSharp UI Markup",
             ["description"] = "Declarative JSONC UI markup for JsonSharp (.NET 11).",
-            ["$ref"] = "#/$defs/element",
-            ["$defs"] = new JsonObject
+            ["type"] = "object",
+            ["required"] = new JsonArray("type"),
+            ["properties"] = elementDef["properties"]!.DeepClone(),
+            ["definitions"] = new JsonObject
             {
                 ["element"] = elementDef,
                 ["style"] = styleDef

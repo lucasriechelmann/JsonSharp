@@ -4,17 +4,20 @@ using Microsoft.VisualStudio.Extensibility.Editor;
 namespace JsonSharp.VisualStudio;
 
 [VisualStudioContribution]
-internal sealed class MarkupTextViewListener : ExtensionPart, ITextViewOpenClosedListener, ITextViewChangedListener
+internal sealed class MarkupTextViewListener
+    : ExtensionPart,
+      ITextViewOpenClosedListener,
+      ITextViewChangedListener
 {
-    private readonly VisualizerDataContext _dataContext;
+    private readonly PreviewContextRegistry _registry;
 
     public MarkupTextViewListener(
         Extension extension,
         VisualStudioExtensibility extensibility,
-        VisualizerDataContext dataContext)
+        PreviewContextRegistry registry)
         : base(extension, extensibility)
     {
-        _dataContext = dataContext;
+        _registry = registry;
     }
 
     public TextViewExtensionConfiguration TextViewExtensionConfiguration => new()
@@ -26,16 +29,35 @@ internal sealed class MarkupTextViewListener : ExtensionPart, ITextViewOpenClose
     {
         var path = textView.Uri.LocalPath;
         var text = textView.Document.Text.CopyToString();
-        await _dataContext.UpdateDocumentAsync(path, text, cancellationToken);
+        _registry.TrackTextView(this.Extensibility, textView);
+        PreviewContextRegistry.EnsureLocalSchema(path, text);
+
+        // Automatically open the docked, mouse-resizable Live Preview side panel without stealing editor focus
+        try
+        {
+            await this.Extensibility.Shell().ShowToolWindowAsync<LivePreviewToolWindow>(
+                activate: false,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Non-fatal if shell is still initializing
+        }
+
+        await _registry.UpdateActiveDocumentAsync(path, text, cancellationToken).ConfigureAwait(false);
     }
 
     public Task TextViewClosedAsync(ITextViewSnapshot textView, CancellationToken cancellationToken)
-        => Task.CompletedTask;
+    {
+        _registry.UntrackTextView(textView.Uri.LocalPath);
+        return Task.CompletedTask;
+    }
 
     public async Task TextViewChangedAsync(TextViewChangedArgs args, CancellationToken cancellationToken)
     {
         var path = args.AfterTextView.Uri.LocalPath;
         var text = args.AfterTextView.Document.Text.CopyToString();
-        await _dataContext.UpdateDocumentAsync(path, text, cancellationToken);
+        _registry.TrackTextView(this.Extensibility, args.AfterTextView);
+        await _registry.UpdateActiveDocumentAsync(path, text, cancellationToken).ConfigureAwait(false);
     }
 }

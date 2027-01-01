@@ -163,6 +163,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         EmitElement(spc, filePath, root, sb, indent: 8);
         sb.AppendLine(";");
 
+        EmitElementIdRefs(root, sb);
+
         // Phase 4 / v0.3: Zero-reflection strongly-typed builder when "$model" is declared!
         if (!string.IsNullOrWhiteSpace(modelTypeName))
         {
@@ -180,6 +182,59 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine("}");
 
         spc.AddSource($"{className}.g.cs", SourceText.From(sb.ToString(), Encoding.UTF8));
+    }
+
+    private static void EmitElementIdRefs(JVal root, StringBuilder sb)
+    {
+        var ids = new List<(string RawId, string MemberName)>();
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var usedNames = new HashSet<string>(StringComparer.Ordinal) { "Session", "Element", "Get" };
+
+        void Collect(JVal node)
+        {
+            if (node.Kind != JKind.Object || node.Props is null)
+                return;
+
+            var rawId = GetProp(node, "id")?.Str;
+            if (!string.IsNullOrWhiteSpace(rawId) &&
+                !rawId!.Contains("{{", StringComparison.Ordinal) &&
+                seenIds.Add(rawId!))
+            {
+                var baseName = ToPascalIdentifier(rawId!);
+                var memberName = baseName;
+                int suffix = 2;
+                while (!usedNames.Add(memberName))
+                    memberName = baseName + suffix++;
+                ids.Add((rawId!, memberName));
+            }
+
+            var children = GetProp(node, "children");
+            if (children is { Kind: JKind.Array, Items: not null })
+            {
+                foreach (var child in children.Items)
+                    Collect(child);
+            }
+        }
+
+        Collect(root);
+
+        sb.AppendLine();
+        sb.AppendLine("    public static class Ids");
+        sb.AppendLine("    {");
+        foreach (var (rawId, memberName) in ids)
+            sb.AppendLine($"        public const string {memberName} = {Quote(rawId)};");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    public sealed class Refs");
+        sb.AppendLine("    {");
+        sb.AppendLine("        public UiSession Session { get; }");
+        sb.AppendLine("        public Refs(UiSession session) => Session = session ?? throw new ArgumentNullException(nameof(session));");
+        sb.AppendLine("        public ElementRef Element(string id) => Session.Element(id);");
+        foreach (var (rawId, memberName) in ids)
+            sb.AppendLine($"        public ElementRef {memberName} => Session.Element({Quote(rawId)});");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    public static Refs Attach(UiSession session) => new Refs(session);");
     }
 
     private static void EmitTypedBuilder(

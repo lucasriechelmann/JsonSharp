@@ -5,8 +5,9 @@ using JsonSharp.Core.HotReload;
 using JsonSharp.Core.Styling;
 using JsonSharp.PreviewHost;
 
-Console.InputEncoding = Encoding.UTF8;
-Console.OutputEncoding = Encoding.UTF8;
+var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+Console.InputEncoding = utf8NoBom;
+Console.OutputEncoding = utf8NoBom;
 
 if (args.Length >= 2 && args[0].Equals("--schema", StringComparison.OrdinalIgnoreCase))
 {
@@ -85,6 +86,7 @@ if (args.Length >= 2 && args[0].Equals("--render", StringComparison.OrdinalIgnor
 string? line;
 while ((line = Console.ReadLine()) is not null)
 {
+    line = line.TrimStart('\uFEFF');
     if (string.IsNullOrWhiteSpace(line))
         continue;
 

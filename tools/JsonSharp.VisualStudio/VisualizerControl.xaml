@@ -7,25 +7,35 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Top Toolbar -->
-        <Border Grid.Row="0" Background="#181825" BorderBrush="#313244" BorderThickness="0,0,0,1" Padding="10,6">
+        <!-- Top Designer Toolbar -->
+        <Border Grid.Row="0" Background="#181825" BorderBrush="#313244" BorderThickness="0,0,0,1" Padding="8,5">
             <DockPanel LastChildFill="False">
-                <TextBlock DockPanel.Dock="Left" Text="{Binding ActiveFileName}" Foreground="#CBA6F7" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <TextBlock DockPanel.Dock="Left"
+                           Text="{Binding ActiveFileName}"
+                           Foreground="#CBA6F7"
+                           FontWeight="Bold"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0"
+                           FontSize="12" />
 
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,12,0">
-                    <Button Content="960×720" Command="{Binding SetDesktopCommand}" Padding="8,3" Margin="0,0,4,0" />
-                    <Button Content="1280×800" Command="{Binding SetWideCommand}" Padding="8,3" Margin="0,0,4,0" />
-                    <Button Content="640×480" Command="{Binding SetCompactCommand}" Padding="8,3" Margin="0,0,4,0" />
-                    <Button Content="420×780" Command="{Binding SetMobileCommand}" Padding="8,3" Margin="0,0,8,0" />
-                    <Button Content="Refresh" Command="{Binding RefreshCommand}" Padding="8,3" />
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button Content="Toolbox" ToolTip="Toggle Component Toolbox" Command="{Binding ToggleToolboxCommand}" Padding="6,2" Margin="0,0,3,0" FontSize="11" />
+                    <Button Content="Properties" ToolTip="Toggle Properties &amp; Outline Panel" Command="{Binding ToggleRightPanelCommand}" Padding="6,2" Margin="0,0,8,0" FontSize="11" />
+
+                    <Button Content="960×720" Command="{Binding SetDesktopCommand}" Padding="5,2" Margin="0,0,2,0" FontSize="11" />
+                    <Button Content="1280×800" Command="{Binding SetWideCommand}" Padding="5,2" Margin="0,0,2,0" FontSize="11" />
+                    <Button Content="640×480" Command="{Binding SetCompactCommand}" Padding="5,2" Margin="0,0,2,0" FontSize="11" />
+                    <Button Content="420×780" Command="{Binding SetMobileCommand}" Padding="5,2" Margin="0,0,6,0" FontSize="11" />
+                    <Button Content="{Binding ZoomLabel}" ToolTip="Toggle Fit vs 100% Actual Size" Command="{Binding ToggleZoomCommand}" Padding="6,2" Margin="0,0,2,0" FontSize="11" />
+                    <Button Content="↻" ToolTip="Refresh Preview" Command="{Binding RefreshCommand}" Padding="6,2" FontSize="11" />
                 </StackPanel>
 
                 <TextBlock DockPanel.Dock="Right" Text="{Binding StatusText}" Foreground="#A6E3A1" VerticalAlignment="Center" FontSize="11" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding ViewportLabel}" Foreground="#A6ADC8" VerticalAlignment="Center" Margin="0,0,12,0" FontSize="11" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ViewportLabel}" Foreground="#A6ADC8" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="11" />
             </DockPanel>
         </Border>
 
-        <!-- Error Banner -->
+        <!-- Non-fatal Error Banner -->
         <Border Grid.Row="1" Background="#3B1219" BorderBrush="#F38BA8" BorderThickness="0,0,0,1" Padding="10,6">
             <Border.Style>
                 <Style TargetType="Border">
@@ -40,63 +50,814 @@
             <TextBlock Text="{Binding ErrorText}" Foreground="#FECACA" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" />
         </Border>
 
-        <!-- Main Workspace: SkiaSharp Preview Canvas + Right Inspector/Mock Drawer -->
+        <!-- 3-Pane Designer Workspace: Toolbox | Clickable Live Canvas | Properties/Outline/Mock -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="290" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="220" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="16">
-                <Border BorderBrush="#313244" BorderThickness="1" CornerRadius="6" HorizontalAlignment="Center" VerticalAlignment="Top" Background="#181825">
-                    <Image Source="{Binding PreviewImagePath}" Stretch="Uniform" />
-                </Border>
-            </ScrollViewer>
+            <!-- LEFT PANE: Component Toolbox -->
+            <Border Grid.Column="0" Width="168" Background="#181825" BorderBrush="#313244" BorderThickness="0,0,1,0">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowToolbox}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
 
-            <!-- Inspector & Mock State Sidebar -->
-            <Border Grid.Column="1" Background="#181825" BorderBrush="#313244" BorderThickness="1,0,0,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="200" />
-                    </Grid.RowDefinitions>
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="#1E1E2E" BorderBrush="#313244" BorderThickness="0,0,0,1" Padding="8,6">
+                        <StackPanel>
+                            <TextBlock Text="TOOLBOX" Foreground="#CBA6F7" FontSize="11" FontWeight="Bold" />
+                            <TextBlock Text="{Binding InsertTargetLabel}" Foreground="#A6ADC8" FontSize="10" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
 
-                    <TextBlock Grid.Row="0" Text="EVALUATED NODE TREE" Foreground="#A6ADC8" FontSize="11" FontWeight="SemiBold" Margin="10,8,10,4" />
-                    <TextBox Grid.Row="1"
-                             Text="{Binding NodeTreeText, Mode=OneWay}"
-                             IsReadOnly="True"
-                             Background="#11111B"
-                             Foreground="#CDD6F4"
-                             BorderBrush="#313244"
-                             BorderThickness="0,1,0,1"
-                             FontFamily="Consolas"
-                             FontSize="11"
-                             Padding="8"
-                             VerticalScrollBarVisibility="Auto"
-                             HorizontalScrollBarVisibility="Auto" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="6">
+                        <StackPanel>
+                            <!-- Layout -->
+                            <TextBlock Text="LAYOUT" Foreground="#89B4FA" FontSize="10" FontWeight="SemiBold" Margin="4,4,4,4" />
+                            <ItemsControl ItemsSource="{Binding LayoutToolboxItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding InsertCommand}"
+                                                ToolTip="{Binding Description}"
+                                                HorizontalContentAlignment="Left"
+                                                Background="#1E1E2E"
+                                                Foreground="#CDD6F4"
+                                                BorderBrush="#313244"
+                                                BorderThickness="1"
+                                                Padding="8,5"
+                                                Margin="0,0,0,3"
+                                                Cursor="Hand">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Glyph}" Foreground="#89B4FA" Width="18" FontWeight="Bold" />
+                                                <TextBlock Text="{Binding Name}" FontSize="11" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
-                    <DockPanel Grid.Row="2" Margin="10,8,10,4">
-                        <TextBlock DockPanel.Dock="Left" Text="MOCK STATE JSON" Foreground="#A6ADC8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding ResetMockCommand}" Padding="6,2" Margin="4,0,0,0" FontSize="11" />
-                        <Button DockPanel.Dock="Right" Content="Apply" Command="{Binding ApplyMockCommand}" Padding="6,2" FontSize="11" />
-                    </DockPanel>
+                            <!-- Controls -->
+                            <TextBlock Text="CONTROLS" Foreground="#A6E3A1" FontSize="10" FontWeight="SemiBold" Margin="4,10,4,4" />
+                            <ItemsControl ItemsSource="{Binding ControlsToolboxItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding InsertCommand}"
+                                                ToolTip="{Binding Description}"
+                                                HorizontalContentAlignment="Left"
+                                                Background="#1E1E2E"
+                                                Foreground="#CDD6F4"
+                                                BorderBrush="#313244"
+                                                BorderThickness="1"
+                                                Padding="8,5"
+                                                Margin="0,0,0,3"
+                                                Cursor="Hand">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Glyph}" Foreground="#A6E3A1" Width="18" FontWeight="Bold" />
+                                                <TextBlock Text="{Binding Name}" FontSize="11" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
-                    <TextBox Grid.Row="3"
-                             Text="{Binding MockStateEditorText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                             AcceptsReturn="True"
-                             AcceptsTab="True"
-                             Background="#11111B"
-                             Foreground="#CDD6F4"
-                             BorderBrush="#313244"
-                             BorderThickness="0,1,0,0"
-                             FontFamily="Consolas"
-                             FontSize="11"
-                             Padding="8"
-                             VerticalScrollBarVisibility="Auto"
-                             HorizontalScrollBarVisibility="Auto" />
+                            <!-- Data & Media -->
+                            <TextBlock Text="DATA &amp; MEDIA" Foreground="#F9E2AF" FontSize="10" FontWeight="SemiBold" Margin="4,10,4,4" />
+                            <ItemsControl ItemsSource="{Binding DataToolboxItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding InsertCommand}"
+                                                ToolTip="{Binding Description}"
+                                                HorizontalContentAlignment="Left"
+                                                Background="#1E1E2E"
+                                                Foreground="#CDD6F4"
+                                                BorderBrush="#313244"
+                                                BorderThickness="1"
+                                                Padding="8,5"
+                                                Margin="0,0,0,3"
+                                                Cursor="Hand">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Glyph}" Foreground="#F9E2AF" Width="18" FontWeight="Bold" />
+                                                <TextBlock Text="{Binding Name}" FontSize="11" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!-- Custom Components -->
+                            <StackPanel>
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasCustomComponents}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="CUSTOM" Foreground="#CBA6F7" FontSize="10" FontWeight="SemiBold" Margin="4,10,4,4" />
+                                <ItemsControl ItemsSource="{Binding CustomToolboxItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Command="{Binding InsertCommand}"
+                                                    ToolTip="{Binding Description}"
+                                                    HorizontalContentAlignment="Left"
+                                                    Background="#1E1E2E"
+                                                    Foreground="#CDD6F4"
+                                                    BorderBrush="#313244"
+                                                    BorderThickness="1"
+                                                    Padding="8,5"
+                                                    Margin="0,0,0,3"
+                                                    Cursor="Hand">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Glyph}" Foreground="#CBA6F7" Width="18" FontWeight="Bold" />
+                                                    <TextBlock Text="{Binding Name}" FontSize="11" />
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- CENTER PANE: Interactive Clickable SkiaSharp Canvas -->
+            <Grid Grid.Column="2" Background="#11111B">
+                <!-- Fit-to-Pane Mode (Default) -->
+                <Grid Margin="12">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsActualSize}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                        <Border BorderBrush="#313244" BorderThickness="1" Background="#181825">
+                            <Grid Width="{Binding RenderWidth}" Height="{Binding RenderHeight}">
+                                <Image Source="{Binding PreviewImagePath}" Stretch="Fill" />
+                                <ItemsControl ItemsSource="{Binding HitTargets}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <Canvas />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                            <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Width="{Binding Width}"
+                                                    Height="{Binding Height}"
+                                                    Command="{Binding SelectCommand}"
+                                                    ToolTip="{Binding TooltipLabel}"
+                                                    Cursor="Hand"
+                                                    Focusable="False">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border BorderThickness="2">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="Transparent" />
+                                                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                                                    <Style.Triggers>
+                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                            <Setter Property="BorderBrush" Value="#AA89B4FA" />
+                                                                            <Setter Property="Background" Value="#1A89B4FA" />
+                                                                        </Trigger>
+                                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                            <Setter Property="BorderBrush" Value="#CBA6F7" />
+                                                                            <Setter Property="Background" Value="#22CBA6F7" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                        </Border>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                        </Border>
+                    </Viewbox>
                 </Grid>
+
+                <!-- 100% Actual Size Mode -->
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="12">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsActualSize}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <Border BorderBrush="#313244" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Top" Background="#181825">
+                        <Grid Width="{Binding RenderWidth}" Height="{Binding RenderHeight}">
+                            <Image Source="{Binding PreviewImagePath}" Stretch="Fill" />
+                            <ItemsControl ItemsSource="{Binding HitTargets}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Width="{Binding Width}"
+                                                Height="{Binding Height}"
+                                                Command="{Binding SelectCommand}"
+                                                ToolTip="{Binding TooltipLabel}"
+                                                Cursor="Hand"
+                                                Focusable="False">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border BorderThickness="2">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="Transparent" />
+                                                                <Setter Property="BorderBrush" Value="Transparent" />
+                                                                <Style.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter Property="BorderBrush" Value="#AA89B4FA" />
+                                                                        <Setter Property="Background" Value="#1A89B4FA" />
+                                                                    </Trigger>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="BorderBrush" Value="#CBA6F7" />
+                                                                        <Setter Property="Background" Value="#22CBA6F7" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </Border>
+                </ScrollViewer>
+            </Grid>
+
+            <!-- RIGHT PANE: Properties | Outline | Mock State -->
+            <Border Grid.Column="4" Width="280" Background="#181825" BorderBrush="#313244" BorderThickness="1,0,0,0">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding ShowRightPanel}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+
+                <DockPanel>
+                    <!-- Tab Header -->
+                    <Border DockPanel.Dock="Top" Background="#1E1E2E" BorderBrush="#313244" BorderThickness="0,0,0,1" Padding="6,5">
+                        <UniformGrid Columns="3">
+                            <Button Content="Properties" Command="{Binding SelectPropertiesTabCommand}" Padding="4,3" Margin="0,0,3,0" FontSize="11" />
+                            <Button Content="Outline" Command="{Binding SelectOutlineTabCommand}" Padding="4,3" Margin="0,0,3,0" FontSize="11" />
+                            <Button Content="Mock" Command="{Binding SelectMockTabCommand}" Padding="4,3" FontSize="11" />
+                        </UniformGrid>
+                    </Border>
+
+                    <Grid>
+                        <!-- TAB 1: PROPERTIES INSPECTOR -->
+                        <DockPanel>
+                            <DockPanel.Style>
+                                <Style TargetType="DockPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowPropertiesTab}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DockPanel.Style>
+
+                            <!-- Selected Node Header + Reorder/Delete -->
+                            <Border DockPanel.Dock="Top" Background="#11111B" BorderBrush="#313244" BorderThickness="0,0,0,1" Padding="8,6">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="↑" ToolTip="Move Up" Command="{Binding MoveUpCommand}" IsEnabled="{Binding CanDeleteSelected}" Padding="5,1" Margin="0,0,2,0" FontSize="11" />
+                                        <Button Content="↓" ToolTip="Move Down" Command="{Binding MoveDownCommand}" IsEnabled="{Binding CanDeleteSelected}" Padding="5,1" Margin="0,0,4,0" FontSize="11" />
+                                        <Button Content="Del" ToolTip="Delete Selected Widget" Command="{Binding DeleteSelectedCommand}" IsEnabled="{Binding CanDeleteSelected}" Padding="6,1" FontSize="11" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding SelectedNodeHeader}" Foreground="#CBA6F7" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Border>
+
+                            <!-- Property Grid Fields -->
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8">
+                                <StackPanel>
+                                    <TextBlock Text="CONTENT &amp; EVENTS" Foreground="#89B4FA" FontSize="10" FontWeight="SemiBold" Margin="0,2,0,6" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="84" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="id" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding PropId, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#11111B" Foreground="#CBA6F7" BorderBrush="#313244" Padding="5,3" Margin="0,0,0,5" FontSize="11" FontFamily="Consolas" />
+
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="text" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding PropText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#11111B" Foreground="#CDD6F4" BorderBrush="#313244" Padding="5,3" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="label" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding PropLabel, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#11111B" Foreground="#CDD6F4" BorderBrush="#313244" Padding="5,3" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="placeholder" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding PropPlaceholder, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#11111B" Foreground="#CDD6F4" BorderBrush="#313244" Padding="5,3" Margin="0,0,0,5" FontSize="11" />
+
+                                        <!-- Multi-Select Class Picker -->
+                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="class" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <DockPanel Grid.Row="4" Grid.Column="1" Margin="0,0,0,5">
+                                            <Button DockPanel.Dock="Right"
+                                                    Content="▾"
+                                                    Width="24"
+                                                    Margin="3,0,0,0"
+                                                    Padding="0,2"
+                                                    ToolTip="Select Multiple Stylesheet Classes"
+                                                    Command="{Binding ToggleClassPickerCommand}"
+                                                    Cursor="Hand"
+                                                    FontSize="11" />
+                                            <TextBox Text="{Binding PropClass, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     Background="#11111B"
+                                                     Foreground="#CDD6F4"
+                                                     BorderBrush="#313244"
+                                                     Padding="5,3"
+                                                     FontSize="11" />
+                                        </DockPanel>
+
+                                        <Border Grid.Row="5" Grid.ColumnSpan="2" Background="#11111B" BorderBrush="#45475A" BorderThickness="1" CornerRadius="4" Padding="6" Margin="0,0,0,6">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ShowClassPicker}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel>
+                                                <TextBlock Text="STYLESHEET CLASSES (MULTI-SELECT)" Foreground="#89B4FA" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                <ItemsControl ItemsSource="{Binding ClassChips}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <CheckBox IsChecked="{Binding IsChecked, Mode=OneWay}"
+                                                                      Command="{Binding ToggleCommand}"
+                                                                      Content="{Binding Name}"
+                                                                      Foreground="#CDD6F4"
+                                                                      FontFamily="Consolas"
+                                                                      FontSize="11"
+                                                                      Margin="2,2"
+                                                                      Cursor="Hand" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <TextBlock Grid.Row="6" Grid.Column="0" Text="bind" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding PropBind, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#11111B" Foreground="#CDD6F4" BorderBrush="#313244" Padding="5,3" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="7" Grid.Column="0" Text="onClick" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <TextBox Grid.Row="7" Grid.Column="1" Text="{Binding PropOnClick, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#11111B" Foreground="#CDD6F4" BorderBrush="#313244" Padding="5,3" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="8" Grid.Column="0" Text="tooltip" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding PropTooltip, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#11111B" Foreground="#CDD6F4" BorderBrush="#313244" Padding="5,3" Margin="0,0,0,5" FontSize="11" />
+                                    </Grid>
+
+                                    <TextBlock Text="STYLE &amp; LAYOUT" Foreground="#A6E3A1" FontSize="10" FontWeight="SemiBold" Margin="0,10,0,6" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="84" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <!-- background + full Paint-style color picker -->
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="background" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <DockPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,5">
+                                            <Button DockPanel.Dock="Left"
+                                                    Width="26"
+                                                    Height="22"
+                                                    Margin="0,0,4,0"
+                                                    Padding="2"
+                                                    ToolTip="Open Color Picker (HSV / RGB / Hex / Theme Swatches)"
+                                                    Command="{Binding ToggleBackgroundPickerCommand}"
+                                                    Cursor="Hand"
+                                                    Background="#11111B"
+                                                    BorderBrush="#45475A">
+                                                <Border Width="18" Height="14" Background="{Binding PropBackgroundPreview}" BorderBrush="#6C7086" BorderThickness="1" CornerRadius="2" />
+                                            </Button>
+                                            <ComboBox IsEditable="True"
+                                                      ItemsSource="{Binding ColorOptions}"
+                                                      SelectedItem="{Binding SelectedBackgroundOption, Mode=TwoWay}"
+                                                      Text="{Binding PropBackground, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                      FontSize="11" />
+                                        </DockPanel>
+
+                                        <!-- Expandable Full Background Color Picker (HSV + RGB + Alpha + Hex + Swatches) -->
+                                        <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#11111B" BorderBrush="#45475A" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,8">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ShowBackgroundPicker}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel>
+                                                <!-- Preview + Hex + Apply -->
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <Border DockPanel.Dock="Left" Width="34" Height="24" Background="{Binding PickerPreviewHex}" BorderBrush="#6C7086" BorderThickness="1" CornerRadius="4" Margin="0,0,6,0" />
+                                                    <Button DockPanel.Dock="Right" Content="Use" Command="{Binding ApplyBackgroundPickerColorCommand}" Padding="8,2" Margin="6,0,0,0" FontSize="11" FontWeight="SemiBold" />
+                                                    <TextBox Text="{Binding PickerHexInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#45475A" Padding="5,3" FontFamily="Consolas" FontSize="11" VerticalContentAlignment="Center" />
+                                                </DockPanel>
+
+                                                <!-- Rainbow Hue Spectrum Slider -->
+                                                <TextBlock Text="HUE" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                                <Border CornerRadius="3" Padding="2,0" Margin="0,0,0,6">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                            <GradientStop Color="#FFFF0000" Offset="0.00" />
+                                                            <GradientStop Color="#FFFFFF00" Offset="0.17" />
+                                                            <GradientStop Color="#FF00FF00" Offset="0.33" />
+                                                            <GradientStop Color="#FF00FFFF" Offset="0.50" />
+                                                            <GradientStop Color="#FF0000FF" Offset="0.67" />
+                                                            <GradientStop Color="#FFFF00FF" Offset="0.83" />
+                                                            <GradientStop Color="#FFFF0000" Offset="1.00" />
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                    <Slider Minimum="0" Maximum="360" Value="{Binding PickerHue, Mode=TwoWay}" IsMoveToPointEnabled="True" />
+                                                </Border>
+
+                                                <!-- Saturation Slider -->
+                                                <TextBlock Text="SATURATION" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                                <Border CornerRadius="3" Padding="2,0" Margin="0,0,0,6">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                            <GradientStop Color="#FFCCCCCC" Offset="0.0" />
+                                                            <GradientStop Color="{Binding PickerPureHueHex}" Offset="1.0" />
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                    <Slider Minimum="0" Maximum="100" Value="{Binding PickerSat, Mode=TwoWay}" IsMoveToPointEnabled="True" />
+                                                </Border>
+
+                                                <!-- Brightness Slider -->
+                                                <TextBlock Text="BRIGHTNESS" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                                <Border CornerRadius="3" Padding="2,0" Margin="0,0,0,8">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                            <GradientStop Color="#FF000000" Offset="0.0" />
+                                                            <GradientStop Color="{Binding PickerSatColorHex}" Offset="1.0" />
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                    <Slider Minimum="0" Maximum="100" Value="{Binding PickerVal, Mode=TwoWay}" IsMoveToPointEnabled="True" />
+                                                </Border>
+
+                                                <!-- RGBA Numeric Inputs -->
+                                                <UniformGrid Columns="4" Margin="0,0,0,8">
+                                                    <StackPanel Margin="0,0,3,0">
+                                                        <TextBlock Text="R" Foreground="#F38BA8" FontSize="9" FontWeight="Bold" />
+                                                        <TextBox Text="{Binding PickerRed, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#313244" Padding="4,2" FontSize="11" />
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,3,0">
+                                                        <TextBlock Text="G" Foreground="#A6E3A1" FontSize="9" FontWeight="Bold" />
+                                                        <TextBox Text="{Binding PickerGreen, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#313244" Padding="4,2" FontSize="11" />
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,3,0">
+                                                        <TextBlock Text="B" Foreground="#89B4FA" FontSize="9" FontWeight="Bold" />
+                                                        <TextBox Text="{Binding PickerBlue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#313244" Padding="4,2" FontSize="11" />
+                                                    </StackPanel>
+                                                    <StackPanel>
+                                                        <TextBlock Text="A" Foreground="#A6ADC8" FontSize="9" FontWeight="Bold" />
+                                                        <TextBox Text="{Binding PickerAlpha, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#313244" Padding="4,2" FontSize="11" />
+                                                    </StackPanel>
+                                                </UniformGrid>
+
+                                                <!-- Quick Theme & Standard Swatches -->
+                                                <TextBlock Text="THEME &amp; QUICK SWATCHES" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,3" />
+                                                <ItemsControl ItemsSource="{Binding BackgroundSwatches}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <UniformGrid Columns="6" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Command="{Binding PickCommand}"
+                                                                    ToolTip="{Binding TooltipText}"
+                                                                    Height="18"
+                                                                    Margin="2"
+                                                                    Padding="0"
+                                                                    Background="{Binding PreviewHex}"
+                                                                    BorderBrush="#585B70"
+                                                                    BorderThickness="1"
+                                                                    Cursor="Hand" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- color + full Paint-style color picker -->
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="color" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,0,0,5">
+                                            <Button DockPanel.Dock="Left"
+                                                    Width="26"
+                                                    Height="22"
+                                                    Margin="0,0,4,0"
+                                                    Padding="2"
+                                                    ToolTip="Open Color Picker (HSV / RGB / Hex / Theme Swatches)"
+                                                    Command="{Binding ToggleColorPickerCommand}"
+                                                    Cursor="Hand"
+                                                    Background="#11111B"
+                                                    BorderBrush="#45475A">
+                                                <Border Width="18" Height="14" Background="{Binding PropColorPreview}" BorderBrush="#6C7086" BorderThickness="1" CornerRadius="2" />
+                                            </Button>
+                                            <ComboBox IsEditable="True"
+                                                      ItemsSource="{Binding ColorOptions}"
+                                                      SelectedItem="{Binding SelectedColorOption, Mode=TwoWay}"
+                                                      Text="{Binding PropColor, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                      FontSize="11" />
+                                        </DockPanel>
+
+                                        <!-- Expandable Full Foreground Color Picker (HSV + RGB + Alpha + Hex + Swatches) -->
+                                        <Border Grid.Row="3" Grid.ColumnSpan="2" Background="#11111B" BorderBrush="#45475A" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,8">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ShowColorPicker}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel>
+                                                <!-- Preview + Hex + Apply -->
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <Border DockPanel.Dock="Left" Width="34" Height="24" Background="{Binding PickerPreviewHex}" BorderBrush="#6C7086" BorderThickness="1" CornerRadius="4" Margin="0,0,6,0" />
+                                                    <Button DockPanel.Dock="Right" Content="Use" Command="{Binding ApplyForegroundPickerColorCommand}" Padding="8,2" Margin="6,0,0,0" FontSize="11" FontWeight="SemiBold" />
+                                                    <TextBox Text="{Binding PickerHexInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#45475A" Padding="5,3" FontFamily="Consolas" FontSize="11" VerticalContentAlignment="Center" />
+                                                </DockPanel>
+
+                                                <!-- Rainbow Hue Spectrum Slider -->
+                                                <TextBlock Text="HUE" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                                <Border CornerRadius="3" Padding="2,0" Margin="0,0,0,6">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                            <GradientStop Color="#FFFF0000" Offset="0.00" />
+                                                            <GradientStop Color="#FFFFFF00" Offset="0.17" />
+                                                            <GradientStop Color="#FF00FF00" Offset="0.33" />
+                                                            <GradientStop Color="#FF00FFFF" Offset="0.50" />
+                                                            <GradientStop Color="#FF0000FF" Offset="0.67" />
+                                                            <GradientStop Color="#FFFF00FF" Offset="0.83" />
+                                                            <GradientStop Color="#FFFF0000" Offset="1.00" />
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                    <Slider Minimum="0" Maximum="360" Value="{Binding PickerHue, Mode=TwoWay}" IsMoveToPointEnabled="True" />
+                                                </Border>
+
+                                                <!-- Saturation Slider -->
+                                                <TextBlock Text="SATURATION" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                                <Border CornerRadius="3" Padding="2,0" Margin="0,0,0,6">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                            <GradientStop Color="#FFCCCCCC" Offset="0.0" />
+                                                            <GradientStop Color="{Binding PickerPureHueHex}" Offset="1.0" />
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                    <Slider Minimum="0" Maximum="100" Value="{Binding PickerSat, Mode=TwoWay}" IsMoveToPointEnabled="True" />
+                                                </Border>
+
+                                                <!-- Brightness Slider -->
+                                                <TextBlock Text="BRIGHTNESS" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,2" />
+                                                <Border CornerRadius="3" Padding="2,0" Margin="0,0,0,8">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                            <GradientStop Color="#FF000000" Offset="0.0" />
+                                                            <GradientStop Color="{Binding PickerSatColorHex}" Offset="1.0" />
+                                                        </LinearGradientBrush>
+                                                    </Border.Background>
+                                                    <Slider Minimum="0" Maximum="100" Value="{Binding PickerVal, Mode=TwoWay}" IsMoveToPointEnabled="True" />
+                                                </Border>
+
+                                                <!-- RGBA Numeric Inputs -->
+                                                <UniformGrid Columns="4" Margin="0,0,0,8">
+                                                    <StackPanel Margin="0,0,3,0">
+                                                        <TextBlock Text="R" Foreground="#F38BA8" FontSize="9" FontWeight="Bold" />
+                                                        <TextBox Text="{Binding PickerRed, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#313244" Padding="4,2" FontSize="11" />
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,3,0">
+                                                        <TextBlock Text="G" Foreground="#A6E3A1" FontSize="9" FontWeight="Bold" />
+                                                        <TextBox Text="{Binding PickerGreen, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#313244" Padding="4,2" FontSize="11" />
+                                                    </StackPanel>
+                                                    <StackPanel Margin="0,0,3,0">
+                                                        <TextBlock Text="B" Foreground="#89B4FA" FontSize="9" FontWeight="Bold" />
+                                                        <TextBox Text="{Binding PickerBlue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#313244" Padding="4,2" FontSize="11" />
+                                                    </StackPanel>
+                                                    <StackPanel>
+                                                        <TextBlock Text="A" Foreground="#A6ADC8" FontSize="9" FontWeight="Bold" />
+                                                        <TextBox Text="{Binding PickerAlpha, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Background="#181825" Foreground="#CDD6F4" BorderBrush="#313244" Padding="4,2" FontSize="11" />
+                                                    </StackPanel>
+                                                </UniformGrid>
+
+                                                <!-- Quick Theme & Standard Swatches -->
+                                                <TextBlock Text="THEME &amp; QUICK SWATCHES" Foreground="#A6ADC8" FontSize="9" FontWeight="SemiBold" Margin="0,0,0,3" />
+                                                <ItemsControl ItemsSource="{Binding ColorSwatches}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <UniformGrid Columns="6" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Command="{Binding PickCommand}"
+                                                                    ToolTip="{Binding TooltipText}"
+                                                                    Height="18"
+                                                                    Margin="2"
+                                                                    Padding="0"
+                                                                    Background="{Binding PreviewHex}"
+                                                                    BorderBrush="#585B70"
+                                                                    BorderThickness="1"
+                                                                    Cursor="Hand" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="fontSize" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <ComboBox Grid.Row="4" Grid.Column="1" IsEditable="True" ItemsSource="{Binding FontSizeOptions}" SelectedItem="{Binding SelectedFontSizeOption, Mode=TwoWay}" Text="{Binding PropFontSize, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="5" Grid.Column="0" Text="fontWeight" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <ComboBox Grid.Row="5" Grid.Column="1" IsEditable="True" ItemsSource="{Binding FontWeightOptions}" SelectedItem="{Binding SelectedFontWeightOption, Mode=TwoWay}" Text="{Binding PropFontWeight, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="6" Grid.Column="0" Text="borderRadius" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <ComboBox Grid.Row="6" Grid.Column="1" IsEditable="True" ItemsSource="{Binding BorderRadiusOptions}" SelectedItem="{Binding SelectedBorderRadiusOption, Mode=TwoWay}" Text="{Binding PropBorderRadius, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="7" Grid.Column="0" Text="padding" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <ComboBox Grid.Row="7" Grid.Column="1" IsEditable="True" ItemsSource="{Binding PaddingOptions}" SelectedItem="{Binding SelectedPaddingOption, Mode=TwoWay}" Text="{Binding PropPadding, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="8" Grid.Column="0" Text="gap" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <ComboBox Grid.Row="8" Grid.Column="1" IsEditable="True" ItemsSource="{Binding GapOptions}" SelectedItem="{Binding SelectedGapOption, Mode=TwoWay}" Text="{Binding PropGap, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="9" Grid.Column="0" Text="width" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <ComboBox Grid.Row="9" Grid.Column="1" IsEditable="True" ItemsSource="{Binding SizeOptions}" SelectedItem="{Binding SelectedWidthOption, Mode=TwoWay}" Text="{Binding PropWidth, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="10" Grid.Column="0" Text="height" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <ComboBox Grid.Row="10" Grid.Column="1" IsEditable="True" ItemsSource="{Binding SizeOptions}" SelectedItem="{Binding SelectedHeightOption, Mode=TwoWay}" Text="{Binding PropHeight, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="11" Grid.Column="0" Text="align" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <ComboBox Grid.Row="11" Grid.Column="1" IsEditable="True" ItemsSource="{Binding AlignOptions}" SelectedItem="{Binding SelectedAlignOption, Mode=TwoWay}" Text="{Binding PropAlign, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,5" FontSize="11" />
+
+                                        <TextBlock Grid.Row="12" Grid.Column="0" Text="justify" Foreground="#A6ADC8" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,5" />
+                                        <ComboBox Grid.Row="12" Grid.Column="1" IsEditable="True" ItemsSource="{Binding JustifyOptions}" SelectedItem="{Binding SelectedJustifyOption, Mode=TwoWay}" Text="{Binding PropJustify, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,5" FontSize="11" />
+                                    </Grid>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+
+                        <!-- TAB 2: CLICKABLE COMPONENT OUTLINE -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="4">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowOutlineTab}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
+                            <ItemsControl ItemsSource="{Binding OutlineItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding SelectCommand}"
+                                                HorizontalContentAlignment="Stretch"
+                                                Padding="6,4"
+                                                Margin="0,0,0,2"
+                                                BorderThickness="1"
+                                                Cursor="Hand">
+                                            <Button.Style>
+                                                <Style TargetType="Button">
+                                                    <Setter Property="Background" Value="#11111B" />
+                                                    <Setter Property="Foreground" Value="#CDD6F4" />
+                                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="#2B2440" />
+                                                            <Setter Property="BorderBrush" Value="#CBA6F7" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding MetaText}" Foreground="#6C7086" FontFamily="Consolas" FontSize="10" Margin="8,0,0,0" />
+                                                <TextBlock Text="{Binding DisplayText}" FontFamily="Consolas" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <!-- TAB 3: MOCK STATE JSON -->
+                        <DockPanel>
+                            <DockPanel.Style>
+                                <Style TargetType="DockPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowMockTab}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DockPanel.Style>
+                            <Border DockPanel.Dock="Top" Background="#11111B" BorderBrush="#313244" BorderThickness="0,0,0,1" Padding="8,6">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Reset" Command="{Binding ResetMockCommand}" Padding="6,2" Margin="4,0,0,0" FontSize="11" />
+                                    <Button DockPanel.Dock="Right" Content="Apply" Command="{Binding ApplyMockCommand}" Padding="6,2" FontSize="11" />
+                                    <TextBlock Text="MOCK STATE JSON" Foreground="#A6ADC8" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <TextBox Text="{Binding MockStateEditorText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     AcceptsReturn="True"
+                                     AcceptsTab="True"
+                                     Background="#11111B"
+                                     Foreground="#CDD6F4"
+                                     BorderThickness="0"
+                                     FontFamily="Consolas"
+                                     FontSize="11"
+                                     Padding="8"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto" />
+                        </DockPanel>
+                    </Grid>
+                </DockPanel>
             </Border>
         </Grid>
     </Grid>

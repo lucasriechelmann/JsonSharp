@@ -535,6 +535,24 @@ public sealed class HitTester
         return true;
     }
 
+    public bool SetFocus(UiNode? target)
+    {
+        if (ReferenceEquals(_focused, target))
+            return false;
+
+        if (_focused is not null)
+        {
+            _focused.IsFocused = false;
+            _focused.SelectionAnchor = _focused.CaretIndex;
+        }
+
+        _focused = target;
+        if (_focused is not null)
+            _focused.IsFocused = true;
+
+        return true;
+    }
+
     public bool ClearFocus()
     {
         if (_focused is null)

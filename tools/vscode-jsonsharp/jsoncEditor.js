@@ -210,11 +210,86 @@ function indentBlock(jsonStr, indent) {
 }
 
 function formatJsonValue(value, valueType) {
+  const trimmed = String(value).trim();
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    return trimmed;
+  }
   if (valueType === 'number') {
-    const num = Number(value);
-    if (!Number.isNaN(num)) return String(num);
+    const num = Number(trimmed);
+    if (trimmed !== '' && !Number.isNaN(num)) return String(num);
   }
   return JSON.stringify(String(value));
+}
+
+function unquoteRaw(raw) {
+  const t = raw.trim();
+  if (t.length >= 2 && t[0] === '"' && t[t.length - 1] === '"') {
+    try { return JSON.parse(t); } catch { return t.slice(1, -1); }
+  }
+  if (t.startsWith('[') && t.endsWith(']')) {
+    return t.replace(/\s+/g, ' ').replace(/\[\s+/g, '[').replace(/\s+\]/g, ']');
+  }
+  return t;
+}
+
+function readNodeRawProps(docText, sourceLine) {
+  const loc = findObjectAtLine(docText, sourceLine);
+  if (!loc) return { root: {}, style: {} };
+  const root = {};
+  const style = {};
+  const props = parseDirectProperties(docText, loc.objStart, loc.objEnd);
+  for (const p of props) {
+    if (p.key.toLowerCase() === 'style' && docText[p.valStart] === '{') {
+      for (const sp of parseDirectProperties(docText, p.valStart, p.valEnd - 1)) {
+        style[sp.key.toLowerCase()] = unquoteRaw(docText.slice(sp.valStart, sp.valEnd));
+      }
+    } else {
+      root[p.key.toLowerCase()] = unquoteRaw(docText.slice(p.valStart, p.valEnd));
+    }
+  }
+  return { root, style };
+}
+
+function removeFromObject(docText, objStart, objEnd, key) {
+  const props = parseDirectProperties(docText, objStart, objEnd);
+  const idx = props.findIndex((p) => p.key.toLowerCase() === key.toLowerCase());
+  if (idx < 0) return null;
+
+  const isSingleLine = !docText.slice(objStart, objEnd + 1).includes('\n');
+  if (props.length === 1) {
+    return { start: objStart + 1, end: objEnd, text: isSingleLine ? ' ' : '' };
+  }
+
+  if (idx < props.length - 1) {
+    const afterVal = skipWsAndComments(docText, props[idx].valEnd, objEnd);
+    let endCut = docText[afterVal] === ',' ? afterVal + 1 : props[idx].valEnd;
+    if (!isSingleLine) {
+      const curLineStart = docText.lastIndexOf('\n', props[idx].keyStart) + 1;
+      const nextLineStart = docText.lastIndexOf('\n', props[idx + 1].keyStart) + 1;
+      return { start: curLineStart, end: nextLineStart, text: '' };
+    }
+    while (endCut < objEnd && docText[endCut] === ' ') endCut++;
+    return { start: props[idx].keyStart, end: endCut, text: '' };
+  }
+
+  const prevEnd = props[idx - 1].valEnd;
+  const afterLast = skipWsAndComments(docText, props[idx].valEnd, objEnd);
+  const cutEnd = docText[afterLast] === ',' ? afterLast + 1 : props[idx].valEnd;
+  return { start: prevEnd, end: cutEnd, text: '' };
+}
+
+function computeRemovePropertyEdit(docText, sourceLine, propGroup, key) {
+  const loc = findObjectAtLine(docText, sourceLine);
+  if (!loc) return null;
+  const { objStart, objEnd } = loc;
+  const rootProps = parseDirectProperties(docText, objStart, objEnd);
+
+  if (propGroup === 'style') {
+    const styleProp = rootProps.find((p) => p.key.toLowerCase() === 'style');
+    if (!styleProp || docText[styleProp.valStart] !== '{') return null;
+    return removeFromObject(docText, styleProp.valStart, styleProp.valEnd - 1, key);
+  }
+  return removeFromObject(docText, objStart, objEnd, key);
 }
 
 function computeJsoncEdit(docText, sourceLine, propGroup, key, value, valueType) {
@@ -384,6 +459,8 @@ function insertPropertyIntoObject(docText, objStart, objEnd, props, key, formatt
 
 module.exports = {
   computeJsoncEdit,
+  computeRemovePropertyEdit,
+  readNodeRawProps,
   computeInsertChildEdit,
   computeDeleteNodeEdit,
   computeMoveNodeEdit

@@ -9,6 +9,8 @@ const readline = require('readline');
 const { registerIntelliSense } = require('./intellisense');
 const {
   computeJsoncEdit,
+  computeRemovePropertyEdit,
+  readNodeRawProps,
   computeInsertChildEdit,
   computeDeleteNodeEdit,
   computeMoveNodeEdit
@@ -50,6 +52,9 @@ class PreviewHostClient {
         path.join(root, 'JsonSharp.PreviewHost', 'JsonSharp.PreviewHost.csproj')
       );
     }
+
+    // Fall back to the PreviewHost bundled inside the installed VSIX
+    candidates.push(path.join(__dirname, 'preview-host', 'JsonSharp.PreviewHost.dll'));
 
     for (const candidate of candidates) {
       if (fs.existsSync(candidate)) {
@@ -305,10 +310,24 @@ class VisualizerPanelManager {
 
       if (seq !== this.lastRenderSeq || !this.panel) return;
 
+      const rawPropsByLine = {};
+      const docText = doc.getText();
+      const collectRaw = (n) => {
+        if (!n) return;
+        if (n.sourceLine && !rawPropsByLine[n.sourceLine]) {
+          rawPropsByLine[n.sourceLine] = readNodeRawProps(docText, n.sourceLine);
+        }
+        if (Array.isArray(n.children)) {
+          for (const ch of n.children) collectRaw(ch);
+        }
+      };
+      if (response && response.tree) collectRaw(response.tree);
+
       this.panel.webview.postMessage({
         type: 'renderResult',
         fileName: path.basename(doc.fileName),
-        result: response
+        result: response,
+        rawPropsByLine
       });
     } catch (err) {
       if (seq !== this.lastRenderSeq || !this.panel) return;
@@ -326,14 +345,19 @@ class VisualizerPanelManager {
   async applyVisualPropertyEdit(msg) {
     if (!this.currentDocUri || !msg || !Number.isFinite(Number(msg.sourceLine))) return;
     const doc = await vscode.workspace.openTextDocument(this.currentDocUri);
-    const editSpec = computeJsoncEdit(
-      doc.getText(),
-      Number(msg.sourceLine),
-      msg.propGroup === 'style' ? 'style' : 'root',
-      String(msg.key || ''),
-      msg.value,
-      msg.valueType === 'number' ? 'number' : 'string'
-    );
+    const propGroup = msg.propGroup === 'style' ? 'style' : 'root';
+    const key = String(msg.key || '');
+    const isEmpty = msg.value === null || msg.value === undefined || String(msg.value).trim() === '';
+    const editSpec = isEmpty
+      ? computeRemovePropertyEdit(doc.getText(), Number(msg.sourceLine), propGroup, key)
+      : computeJsoncEdit(
+          doc.getText(),
+          Number(msg.sourceLine),
+          propGroup,
+          key,
+          msg.value,
+          msg.valueType === 'number' ? 'number' : 'string'
+        );
     if (!editSpec) return;
 
     const wsEdit = new vscode.WorkspaceEdit();

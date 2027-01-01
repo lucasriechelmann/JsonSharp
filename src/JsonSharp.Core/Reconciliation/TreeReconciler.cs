@@ -30,7 +30,8 @@ public sealed class TreeReconciler
         object? rootState,
         UiNode? previousRoot,
         UiTheme? theme = null,
-        StyleSheet? styleSheet = null)
+        StyleSheet? styleSheet = null,
+        Action<UiNode>? postBuild = null)
     {
         var emptyScope = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         var built = BuildNodes(template, rootState, emptyScope, "root", 0, theme, styleSheet);
@@ -38,7 +39,20 @@ public sealed class TreeReconciler
             ? built[0]
             : new UiNode { NodeId = "root", Type = "Box" };
 
+        postBuild?.Invoke(newRoot);
         return ReconcileBuiltTree(newRoot, previousRoot);
+    }
+
+    public List<UiNode> BuildSubtree(
+        ElementTemplate template,
+        object? rootState,
+        UiTheme? theme = null,
+        StyleSheet? styleSheet = null,
+        string pathPrefix = "override",
+        int siblingIndex = 0)
+    {
+        var emptyScope = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        return BuildNodes(template, rootState, emptyScope, pathPrefix, siblingIndex, theme, styleSheet);
     }
 
     public static ReconcileResult ReconcileBuiltTree(UiNode newRoot, UiNode? previousRoot)
@@ -166,28 +180,33 @@ public sealed class TreeReconciler
             classLayers = styleSheet.ResolveClasses(evaluatedClass);
         }
 
-        var inlineLayers = new ResolvedStyleLayers(
-            template.Style,
-            template.DynamicStyle,
-            template.HoverStyle,
-            template.DynamicHoverStyle,
-            template.PressedStyle,
-            template.DynamicPressedStyle,
-            template.FocusStyle,
-            template.DynamicFocusStyle);
+        UiStyle? EvaluateLayered(
+            UiStyle? classStatic, IReadOnlyDictionary<string, string>? classDynamic,
+            UiStyle? inlineStatic, IReadOnlyDictionary<string, string>? inlineDynamic,
+            bool alwaysReturnStyle = false)
+        {
+            var hasClass = classStatic is not null || classDynamic is not null;
+            var hasInline = inlineStatic is not null || inlineDynamic is not null;
+            if (!hasClass && !hasInline)
+                return alwaysReturnStyle ? UiStyle.Empty : null;
 
-        var merged = StyleSheet.MergeLayers(classLayers, inlineLayers);
+            var acc = hasClass
+                ? EvaluateDynamicStyle(classStatic ?? UiStyle.Empty, classDynamic, rootState, activeScope, theme)
+                : UiStyle.Empty;
 
-        var evaluatedStyle = EvaluateDynamicStyle(merged.Style, merged.DynamicStyle, rootState, activeScope, theme);
-        var evaluatedHover = merged.HoverStyle is not null || merged.DynamicHoverStyle is not null
-            ? EvaluateDynamicStyle(merged.HoverStyle ?? UiStyle.Empty, merged.DynamicHoverStyle, rootState, activeScope, theme)
-            : null;
-        var evaluatedPressed = merged.PressedStyle is not null || merged.DynamicPressedStyle is not null
-            ? EvaluateDynamicStyle(merged.PressedStyle ?? UiStyle.Empty, merged.DynamicPressedStyle, rootState, activeScope, theme)
-            : null;
-        var evaluatedFocus = merged.FocusStyle is not null || merged.DynamicFocusStyle is not null
-            ? EvaluateDynamicStyle(merged.FocusStyle ?? UiStyle.Empty, merged.DynamicFocusStyle, rootState, activeScope, theme)
-            : null;
+            if (inlineStatic is not null)
+                acc = acc.Merge(inlineStatic);
+
+            if (inlineDynamic is not null)
+                acc = EvaluateDynamicStyle(acc, inlineDynamic, rootState, activeScope, theme);
+
+            return acc;
+        }
+
+        var evaluatedStyle = EvaluateLayered(classLayers.Style, classLayers.DynamicStyle, template.Style, template.DynamicStyle, alwaysReturnStyle: true)!;
+        var evaluatedHover = EvaluateLayered(classLayers.HoverStyle, classLayers.DynamicHoverStyle, template.HoverStyle, template.DynamicHoverStyle);
+        var evaluatedPressed = EvaluateLayered(classLayers.PressedStyle, classLayers.DynamicPressedStyle, template.PressedStyle, template.DynamicPressedStyle);
+        var evaluatedFocus = EvaluateLayered(classLayers.FocusStyle, classLayers.DynamicFocusStyle, template.FocusStyle, template.DynamicFocusStyle);
         var evaluatedSm = template.SmStyle is not null || template.DynamicSmStyle is not null
             ? EvaluateDynamicStyle(template.SmStyle ?? UiStyle.Empty, template.DynamicSmStyle, rootState, activeScope, theme)
             : null;
@@ -612,6 +631,7 @@ public sealed class TreeReconciler
         prev.CompiledOnDrop = next.CompiledOnDrop;
         prev.CompiledShortcuts = next.CompiledShortcuts;
         prev.CompiledBindSetter = next.CompiledBindSetter;
+        prev.HasExternalClickHandler = next.HasExternalClickHandler;
         prev.Scope = next.Scope;
         prev.Props = next.Props;
         prev.NodeId = next.NodeId;

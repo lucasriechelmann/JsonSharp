@@ -121,7 +121,7 @@ public sealed class ExpressionAndReconcilerTests
 
         var schema = SchemaExporter.GenerateJsonSchema(registry);
 
-        Assert.Contains("https://json-schema.org/draft/2020-12/schema", schema);
+        Assert.Contains("http://json-schema.org/draft-04/schema#", schema);
         Assert.Contains("\"Column\"", schema);
         Assert.Contains("\"Button\"", schema);
         Assert.Contains("\"Badge\"", schema);

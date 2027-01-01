@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Version>1.1.0</Version>
+    <PackageType>Template</PackageType>
+    <PackageId>JsonSharp.Templates</PackageId>
+    <Title>JsonSharp Project Templates</Title>
+    <Description>Project template for creating JsonSharp (.NET 11 + SkiaSharp) declarative JSONC desktop applications via `dotnet new jsonsharp` and Visual Studio.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <ContentTargetFolders>content</ContentTargetFolders>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="JsonSharp.AppTemplate\**\*"
+             Exclude="JsonSharp.AppTemplate\**\bin\**;JsonSharp.AppTemplate\**\obj\**" />
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\tools\JsonSharp.VisualStudio\logo-128.png" Pack="true" PackagePath="\icon.png" />
+  </ItemGroup>
+
+</Project>

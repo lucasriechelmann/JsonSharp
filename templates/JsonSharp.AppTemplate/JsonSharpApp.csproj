@@ -9,9 +9,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="JsonSharp.Core" Version="1.0.0" />
-    <PackageReference Include="JsonSharp.Skia" Version="1.0.0" />
-    <PackageReference Include="JsonSharp.Generators" Version="1.0.0" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="JsonSharp.Core" Version="1.1.0" />
+    <PackageReference Include="JsonSharp.Skia" Version="1.1.0" />
+    <PackageReference Include="JsonSharp.Generators" Version="1.1.0" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
