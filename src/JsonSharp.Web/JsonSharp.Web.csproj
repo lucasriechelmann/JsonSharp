@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>JsonSharp.Web</PackageId>
+    <Description>WebAssembly / HTML5 Canvas host bridge for rendering JsonSharp (.jui.json and C# Fluent Builder) views directly in browser Canvas contexts.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\JsonSharp.Core\JsonSharp.Core.csproj" />
+    <ProjectReference Include="..\JsonSharp.Skia\JsonSharp.Skia.csproj" />
+  </ItemGroup>
+
+</Project>

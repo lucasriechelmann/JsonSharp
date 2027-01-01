@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JsonSharp Docs &amp; Wiki — .NET 11 + SkiaSharp UI Framework</title>
+  <meta name="description" content="Official documentation and component wiki for JsonSharp v2.0 — declarative JSONC &amp; Pure C# Fluent UI framework for .NET 11, SkiaSharp, WPF, WinForms, and Web." />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu">☰</button>
+      <a class="brand" href="#overview">
+        <img src="logo.png" alt="JsonSharp" class="brand-logo" onerror="this.style.display='none'" />
+        <span class="brand-name">JsonSharp</span>
+        <span class="version-pill">v2.0.0</span>
+      </a>
+    </div>
+
+    <div class="search-wrap">
+      <input id="searchInput" type="search" placeholder="Search docs, components, props... (Press /)" autocomplete="off" />
+      <div id="searchResults" class="search-results hidden"></div>
+    </div>
+
+    <div class="topbar-right">
+      <a class="nav-link" href="https://www.nuget.org/profiles/lucasriechelmann" target="_blank" rel="noopener">NuGet</a>
+      <a class="nav-link" href="https://marketplace.visualstudio.com/publishers/lucas-riechelmann" target="_blank" rel="noopener">Marketplace</a>
+      <a class="nav-link" href="https://github.com/lucasriechelmann/JsonSharp" target="_blank" rel="noopener">GitHub</a>
+      <button class="icon-btn" id="themeToggle" title="Toggle Dark / Light Theme">☀️</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <nav id="sidebarNav"></nav>
+    </aside>
+
+    <main class="content">
+      <article id="articleRoot" class="article"></article>
+      <footer class="article-footer" id="articleFooter"></footer>
+    </main>
+
+    <aside class="toc" id="tocPane">
+      <div class="toc-title">On this page</div>
+      <nav id="tocNav"></nav>
+    </aside>
+  </div>
+
+  <script src="docs-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

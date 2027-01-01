@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\JsonSharp.Core\JsonSharp.Core.csproj" />
+    <ProjectReference Include="..\..\src\JsonSharp.Web\JsonSharp.Web.csproj" />
     <ProjectReference Include="..\..\tools\JsonSharp.PreviewHost\JsonSharp.PreviewHost.csproj" />
   </ItemGroup>
 

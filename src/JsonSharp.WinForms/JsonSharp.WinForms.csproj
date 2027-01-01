@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PackageId>JsonSharp.WinForms</PackageId>
+    <Description>Embeddable WinForms Control host for rendering JsonSharp (.jui.json and C# Fluent Builder) views inside existing Windows Forms applications.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\JsonSharp.Core\JsonSharp.Core.csproj" />
+    <ProjectReference Include="..\JsonSharp.Skia\JsonSharp.Skia.csproj" />
+  </ItemGroup>
+
+</Project>

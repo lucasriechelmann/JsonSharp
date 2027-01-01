@@ -9,8 +9,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="JsonSharp.Core" Version="1.5.0" />
-    <PackageReference Include="JsonSharp.Skia" Version="1.5.0" />
+    <PackageReference Include="JsonSharp.Core" Version="2.0.0" />
+    <PackageReference Include="JsonSharp.Skia" Version="2.0.0" />
   </ItemGroup>
 
 </Project>

@@ -6,6 +6,9 @@
     <Project Path="src/JsonSharp.Core/JsonSharp.Core.csproj" />
     <Project Path="src/JsonSharp.Generators/JsonSharp.Generators.csproj" />
     <Project Path="src/JsonSharp.Skia/JsonSharp.Skia.csproj" />
+    <Project Path="src/JsonSharp.Web/JsonSharp.Web.csproj" />
+    <Project Path="src/JsonSharp.WinForms/JsonSharp.WinForms.csproj" />
+    <Project Path="src/JsonSharp.Wpf/JsonSharp.Wpf.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/JsonSharp.Core.Tests/JsonSharp.Core.Tests.csproj" />

@@ -1,86 +1,67 @@
-# JsonSharp
+# JsonSharp v2.0
 
-A declarative **JSONC UI framework for C# (.NET 11)** rendered on the GPU with **SkiaSharp** and **Silk.NET**, featuring Vue/Angular-style bindings, live hot-reload, zero-reflection Roslyn `$model` compilation, and interactive **VS Code** & **Visual Studio** Live Visualizers.
+A high-performance, GPU-accelerated **UI framework for C# (.NET 11 + SkiaSharp)** supporting **Declarative JSONC (`.jui.json`)**, **Pure C# Fluent UI Builder (zero JSON)**, and **Hybrid** authoring — with live hot-reload, zero-reflection Roslyn `$model` compilation, WPF/WinForms embedded hosts, WebAssembly Canvas bridge, and interactive **Visual Studio** & **VS Code** designers.
 
----
-
-## Highlights (v1.0)
-
-- **Declarative JSONC Markup & Hot-Reload:** Edit `.jui.json`, `styles.json`, or `theme.json` while running for instant sub-frame updates with non-fatal error overlays.
-- **Zero-Reflection Roslyn Source Generator (`$model`):** Compiles `.jui.json` views, expressions, loops, actions, and components into strongly-typed C# at build time with `JSUI001–JSUI005` diagnostics — ready for trimming and NativeAOT.
-- **2-Pass Layout Engine & Responsive Breakpoints:** `Column`, `Row`, `Grid` (auto-collapsing `< 640px`), `Wrap`, `Box`, `ScrollView`, `VirtualList` (10,000+ rows at 60 FPS), `Table` (sortable, sticky headers, row selection), plus `smStyle` / `mdStyle` / `lgStyle`.
-- **Rich Controls & Overlays:** `Button`, `TextInput` (selection, caret, clipboard), `Select` dropdown, `Toggle`, `Slider`, `Image`, vector `Svg`, `Modal`, `ToastHub` snackbars, right-click `contextMenu`, hover `tooltip`, drag-and-drop (`$dragData`), global `shortcuts` (`Ctrl+K` Command Palette), and ARIA metadata (`role`, `ariaLabel`).
-- **Async Actions & Form Validation:** First-class `async Task` / `ValueTask` event handlers with busy-state protection, thread-safe UI dispatch, and declarative `validation` rules (`required`, `minLength`, `maxLength`, `pattern`).
-- **Styling, Themes & Motion:** Global `styles.json` with `"extends"` class inheritance, `@theme` dark/light design tokens, GPU drop shadows, `transition` easing, transforms, keyframe `animation` presets (`spin`, `pulse`, `scaleIn`, `fadeIn`, `slideUp`, `bounce`), and `ICustomSkiaWidget` for custom SkiaSharp rendering.
-- **Two-Way IDE Visualizers:** Live Skia preview inside VS Code and Visual Studio with box-model inspector, `+ Widgets` palette, direct JSONC property editing, color swatches, and `$model` IntelliSense.
+📚 **Full Documentation & Interactive Component Wiki:** **[https://lucasriechelmann.github.io/JsonSharp/](https://lucasriechelmann.github.io/JsonSharp/)**
 
 ---
 
-## Architecture
+## Packages & Extensions (`v2.0.0`)
 
-```mermaid
-flowchart LR
-    JUI[".jui.json + styles.json + theme.json"] --> Parser["JsonSharp.Core<br/>Parser / Reconciler / Layout"]
-    JUI --> Gen["JsonSharp.Generators<br/>Roslyn $model C# Source Gen"]
-    Gen --> Session["UiSession<br/>State&lt;T&gt;, Async, Toasts, Validation"]
-    Parser --> Session
-    Session --> Skia["JsonSharp.Skia<br/>Silk.NET OpenGL + SkiaSharp GPU"]
-    Session --> Host["JsonSharp.PreviewHost<br/>NDJSON Server + CLI Render"]
-    Host --> IDE["VS Code & Visual Studio<br/>Two-Way Live Visualizers"]
-```
+| Package / Extension | Purpose |
+| --- | --- |
+| **`JsonSharp.Core`** | Layout engine, reconciler, reactive state, `ElementRef` code-behind, C# Fluent Builder (`UI.*`), `UiRouter`, `UiDialogService`, `UiTheme` presets, `StyleSheet`, animations |
+| **`JsonSharp.Skia`** | Silk.NET OpenGL + SkiaSharp GPU desktop host (`SkiaApp`, `SkiaApplication` multi-window, `NativeFileDialogs`, `SkiaHostController`) |
+| **`JsonSharp.Generators`** | Zero-reflection Roslyn source generator for `$model` compiled views + WPF `x:Name`-style `Ids` & `Refs` |
+| **`JsonSharp.Templates`** | Project templates: `dotnet new jsonsharp`, `dotnet new jsonsharp-cs`, and `dotnet new jsonsharp-dashboard` |
+| **`JsonSharp.Wpf`** | Embeddable WPF `FrameworkElement` host (`JsonSharpWpfHost`) |
+| **`JsonSharp.WinForms`** | Embeddable Windows Forms `Control` host (`JsonSharpWinFormsHost`) |
+| **`JsonSharp.Web`** | WebAssembly / HTML5 `<canvas>` RGBA & DOM event bridge (`WebCanvasHost`) |
+| **Visual Studio Extension** | Live split-screen Skia designer, Toolbox, Properties pane (HSV color picker + multi-select classes), and JSON IntelliSense |
+| **VS Code Extension** | Live Skia preview, box-model inspector, two-way JSONC editor, and `$model` / `@theme` IntelliSense |
 
 ---
 
 ## Quick Start
 
-### Prerequisites
-- [.NET 11 SDK](https://dotnet.microsoft.com/)
+### Install the Project Templates
+```bash
+dotnet new install JsonSharp.Templates
+```
 
-### Build, Test & Run Demo
+### Scaffold a Desktop App
+```bash
+# Declarative JSONC (.jui.json) + Live Hot-Reload + Visual Designer
+dotnet new jsonsharp -n MyJsonApp
 
+# Pure C# Fluent UI Builder (Zero JSON files)
+dotnet new jsonsharp-cs -n MyCSharpApp
+
+# Multi-Page Dashboard (UiRouter + Table + Dialogs + Native File Picker)
+dotnet new jsonsharp-dashboard -n MyDashboardApp
+```
+
+### Run from Source
 ```bash
 dotnet build JsonSharp.slnx
 dotnet test JsonSharp.slnx
 
-# Live hot-reload mode
+# Live hot-reload demo
 dotnet run --project samples/JsonSharp.Demo
 
-# Zero-reflection compiled $model mode
+# Zero-reflection compiled $model demo
 dotnet run --project samples/JsonSharp.Demo -- --compiled
-```
-
-### Scaffold a New App (`dotnet new jsonsharp`)
-
-```bash
-dotnet pack JsonSharp.slnx -c Release -o artifacts/nupkg
-dotnet new install ./templates/JsonSharp.AppTemplate
-dotnet new jsonsharp -n MyJsonSharpApp
-```
-
-### Install VS Code Live Visualizer (`v1.0.0`)
-
-```bash
-bash tools/vscode-jsonsharp/install.sh
-```
-
-Reload VS Code (`Ctrl+Shift+P` → `Developer: Reload Window`), open `samples/JsonSharp.Demo/Views/app.jui.json`, and click **Open Live Visualizer** in the top-right editor toolbar.
-
-### Local Full Release Verification
-
-Run the zero-cost local verification script to verify Debug + Release builds, all unit tests, NuGet `.nupkg` packing, `dotnet new jsonsharp` end-to-end scaffolding, JSON schemas, and `.vsix` packaging:
-
-```bash
-bash scripts/verify-release.sh
 ```
 
 ---
 
-## Documentation
+## Highlights (`v2.0.0`)
 
-- [Getting Started](docs/getting-started.md) — Project setup, hot-reload vs compiled `$model`, and IDE visualizers.
-- [Widgets & Layout](docs/widgets-and-layout.md) — All built-in widgets, responsive breakpoints, `VirtualList`, and `Table`.
-- [Styling, Themes & Animations](docs/styling-and-animations.md) — `styles.json`, `@theme` tokens, transitions, transforms, and keyframe animations.
-- [Interactivity & Custom Widgets](docs/interactivity-and-custom-widgets.md) — Async handlers, form validation, toasts, drag-and-drop, context menus, shortcuts, ARIA, and `ICustomSkiaWidget`.
+- **3 Authoring Modes on One Engine:** Author views in `.jui.json` (with Visual Studio / VS Code two-way designers), purely in C# with `using static JsonSharp.Core.UI;`, or combine both via `session["slot"].SetChildren(...)` and `RegisterCodeComponent(...)`.
+- **Component `id` & Code-Behind (`ElementRef` + Roslyn `Refs`):** Mutate properties/styles persistently across re-renders (`session["resetBtn"].Background = "#22C55E"`), attach runtime events (`Click`, `Submit`, `TextChanged`), and run imperative actions (`Focus()`, `SelectAll()`, `ScrollIntoView()`).
+- **26+ Built-In Components:** `Column`, `Row`, `Grid`, `Wrap`, `Box`, `ScrollView`, `VirtualList`, `Table`, `Modal`, `Spacer`, `Slot`, `RouterOutlet`, `Text`, `Button`, `TextInput`, `TextArea`, `PasswordInput`, `NumberInput`, `Checkbox`, `RadioGroup`, `Toggle`, `Slider`, `Select`, `Tabs`, `ProgressBar`, `Spinner`, `Divider`, `Image`, `Svg`, plus `ICustomSkiaWidget`.
+- **Desktop App Batteries Included:** `UiRouter`, awaitable `UiDialogService` (`ConfirmAsync`, `PromptAsync`, `ShowAsync<T>`), cross-platform `NativeFileDialogs`, `SkiaApplication` multi-window, `IWindowController`, 5 built-in `UiTheme` presets (`Catppuccin`, `Fluent`, `Nord`, `MinimalLight`, `HighContrast`), and `[JsonSharpPreview]` C# preview rendering.
+- **Zero-Warning NativeAOT & Embedded/Web Hosts:** 0 trim/AOT warnings across `Core`, `Skia`, and `Generators`, plus `JsonSharp.Wpf`, `JsonSharp.WinForms`, and `JsonSharp.Web`.
 
 ---
 
