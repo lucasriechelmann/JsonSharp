@@ -163,9 +163,37 @@ public static class SchemaExporter
                 ["min"] = new JsonObject { ["type"] = "number", ["description"] = "Minimum value for Slider." },
                 ["max"] = new JsonObject { ["type"] = "number", ["description"] = "Maximum value for Slider." },
                 ["step"] = new JsonObject { ["type"] = "number", ["description"] = "Step increment for Slider." },
-                ["onClick"] = new JsonObject { ["type"] = "string", ["description"] = "Method name or call expression on state (e.g. 'Increment' or 'Remove(item.id)')." },
-                ["onSubmit"] = new JsonObject { ["type"] = "string", ["description"] = "Method name or call expression invoked when pressing Enter in a TextInput." },
+                ["onClick"] = new JsonObject { ["type"] = "string", ["description"] = "Sync or async Task method name/call expression on state (e.g. 'SyncTasksAsync' or 'Remove(item.id)')." },
+                ["onSubmit"] = new JsonObject { ["type"] = "string", ["description"] = "Sync or async Task action invoked when pressing Enter in a valid TextInput." },
                 ["onClose"] = new JsonObject { ["type"] = "string", ["description"] = "Action invoked when clicking Modal backdrop or pressing Escape." },
+                ["disabled"] = new JsonObject
+                {
+                    ["description"] = "Boolean or {{expression}} disabling pointer and keyboard interaction.",
+                    ["oneOf"] = new JsonArray
+                    {
+                        new JsonObject { ["type"] = "boolean" },
+                        new JsonObject { ["type"] = "string" }
+                    }
+                },
+                ["errorText"] = new JsonObject { ["type"] = "string", ["description"] = "Explicit validation error text (supports {{expression}}) shown below TextInput or Select." },
+                ["validation"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["description"] = "Declarative form validation rules for TextInput/Select.",
+                    ["properties"] = new JsonObject
+                    {
+                        ["required"] = new JsonObject { ["type"] = "boolean" },
+                        ["minLength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0 },
+                        ["maxLength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1 },
+                        ["pattern"] = new JsonObject { ["type"] = "string" },
+                        ["message"] = new JsonObject { ["type"] = "string" }
+                    }
+                },
+                ["required"] = new JsonObject { ["type"] = "boolean", ["description"] = "Shorthand validation rule requiring non-empty input." },
+                ["minLength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "Shorthand minimum text length validation rule." },
+                ["maxLength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "Shorthand maximum text length validation rule." },
+                ["pattern"] = new JsonObject { ["type"] = "string", ["description"] = "Shorthand regex pattern validation rule." },
+                ["validationMessage"] = new JsonObject { ["type"] = "string", ["description"] = "Custom error message for shorthand validation rules." },
                 ["style"] = new JsonObject { ["$ref"] = "#/$defs/style" },
                 ["hoverStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },
                 ["pressedStyle"] = new JsonObject { ["$ref"] = "#/$defs/style" },

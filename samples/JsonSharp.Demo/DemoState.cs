@@ -5,13 +5,17 @@ namespace JsonSharp.Demo;
 
 public sealed record TaskItem(int Id, string Title, string Tag, bool Done);
 
-public sealed class DemoState : IThemeAwareState
+public sealed class DemoState : IThemeAwareState, IToastAwareState
 {
     private int _nextId = 1;
+
+    public ToastHub Toasts { get; } = new();
 
     public State<string> ActivePage { get; } = new("tasks");
     public State<bool> ShowAboutModal { get; } = new(false);
     public State<string> NewTaskText { get; } = new(string.Empty);
+    public State<string> TaskInputError { get; } = new(string.Empty);
+    public State<bool> IsSyncing { get; } = new(false);
     public State<string> Filter { get; } = new("all");
     public State<bool> IsDarkMode { get; } = new(true);
     public State<int> CardRadius { get; } = new(12);
@@ -47,12 +51,54 @@ public sealed class DemoState : IThemeAwareState
     public void AddTask()
     {
         var text = NewTaskText.Value.Trim();
-        if (string.IsNullOrEmpty(text))
+        if (text.Length < 3)
+        {
+            TaskInputError.Value = "Task title must be at least 3 characters.";
+            Toasts.Warning("Enter at least 3 characters to add a task.");
             return;
+        }
 
+        TaskInputError.Value = string.Empty;
         Tasks.Insert(0, new TaskItem(_nextId++, text, "Custom", Done: false));
         NewTaskText.Value = string.Empty;
         Version.Value++;
+        Toasts.Success($"Added \"{text}\"");
+    }
+
+    public async Task SyncTasksAsync()
+    {
+        if (IsSyncing.Value) return;
+        IsSyncing.Value = true;
+        Toasts.Info("Syncing tasks in background...");
+
+        try
+        {
+            await Task.Delay(750);
+            Tasks.Insert(0, new TaskItem(_nextId++, $"Synced note #{_nextId - 1} ({DateTime.Now:HH:mm:ss})", "Async", Done: false));
+            Version.Value++;
+            Toasts.Success("Workspace tasks synced!");
+        }
+        finally
+        {
+            IsSyncing.Value = false;
+        }
+    }
+
+    public async Task SaveSettingsAsync()
+    {
+        if (IsSyncing.Value) return;
+        IsSyncing.Value = true;
+        Toasts.Info("Saving appearance preferences...");
+
+        try
+        {
+            await Task.Delay(500);
+            Toasts.Success($"Saved ({ActiveTheme} theme, {CardRadius.Value}px radius)");
+        }
+        finally
+        {
+            IsSyncing.Value = false;
+        }
     }
 
     public void ToggleTask(int id)
@@ -66,7 +112,10 @@ public sealed class DemoState : IThemeAwareState
     public void DeleteTask(int id)
     {
         if (Tasks.RemoveAll(t => t.Id == id) > 0)
+        {
             Version.Value++;
+            Toasts.Info("Task removed.");
+        }
     }
 
     public void SetFilter(string filter)
@@ -76,8 +125,12 @@ public sealed class DemoState : IThemeAwareState
 
     public void ClearCompleted()
     {
-        if (Tasks.RemoveAll(t => t.Done) > 0)
+        var removed = Tasks.RemoveAll(t => t.Done);
+        if (removed > 0)
+        {
             Version.Value++;
+            Toasts.Success($"Cleared {removed} completed task{(removed == 1 ? "" : "s")}.");
+        }
     }
 
     public void ResetDefaults()
@@ -86,8 +139,10 @@ public sealed class DemoState : IThemeAwareState
         _nextId = 1;
         Filter.Value = "all";
         CardRadius.Value = 12;
+        TaskInputError.Value = string.Empty;
         SeedDefaults();
         Version.Value++;
+        Toasts.Info("Demo data restored to defaults.");
     }
 
     private void SeedDefaults()

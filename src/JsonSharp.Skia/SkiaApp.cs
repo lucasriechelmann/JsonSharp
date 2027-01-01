@@ -259,7 +259,7 @@ public sealed class SkiaApp : IDisposable
         var animating = _session.TickAnimations((float)Math.Clamp(delta, 0.0, 0.1));
         var sessionUpdated = _session.Update(logicalViewport);
 
-        if (animating)
+        if (animating || _session.Toasts.HasActiveToasts)
             _forceRepaint = true;
 
         if (_hitTester.FocusedNode is { IsTextInput: true })
@@ -289,7 +289,7 @@ public sealed class SkiaApp : IDisposable
         var scaleY = fbSize.Y / (float)winSize.Y;
         canvas.Scale(scaleX, scaleY);
 
-        _renderer.Render(canvas, _session.Root, logicalViewport, _session.LastError, _caretVisible);
+        _renderer.Render(canvas, _session.Root, logicalViewport, _session.LastError, _caretVisible, _session.Toasts.Snapshot());
 
         canvas.Restore();
         canvas.Flush();

@@ -24,11 +24,25 @@
           ]
         },
         {
-          "type": "Button",
-          "class": "btn-danger",
-          "if": "completedCount > 0",
-          "label": "Clear Done ({{completedCount}})",
-          "onClick": "ClearCompleted"
+          "type": "Row",
+          "style": { "gap": 8, "align": "center" },
+          "children": [
+            {
+              "type": "Button",
+              "id": "sync-tasks-btn",
+              "class": "btn",
+              "label": "{{isSyncing ? 'Syncing...' : 'Sync'}}",
+              "disabled": "{{isSyncing}}",
+              "onClick": "SyncTasksAsync"
+            },
+            {
+              "type": "Button",
+              "class": "btn-danger",
+              "if": "completedCount > 0",
+              "label": "Clear Done ({{completedCount}})",
+              "onClick": "ClearCompleted"
+            }
+          ]
         }
       ]
     },
@@ -85,7 +99,14 @@
           "id": "new-task-input",
           "class": "input",
           "bind": "newTaskText",
-          "placeholder": "Type a new task and press Enter...",
+          "placeholder": "Type a new task (3+ chars) and press Enter...",
+          "validation": {
+            "required": true,
+            "minLength": 3,
+            "maxLength": 120,
+            "message": "Task title must be 3–120 characters"
+          },
+          "errorText": "{{taskInputError}}",
           "onSubmit": "AddTask",
           "style": { "flex": 1 }
         },

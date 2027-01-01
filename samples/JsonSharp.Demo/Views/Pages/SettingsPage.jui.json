@@ -107,10 +107,25 @@
               ]
             },
             {
-              "type": "Button",
-              "class": "btn-danger",
-              "label": "Reset Defaults",
-              "onClick": "ResetDefaults"
+              "type": "Row",
+              "style": { "gap": 10, "align": "center" },
+              "children": [
+                {
+                  "type": "Button",
+                  "id": "save-settings-btn",
+                  "class": "btn-primary",
+                  "label": "{{isSyncing ? 'Saving...' : 'Save Settings'}}",
+                  "disabled": "{{isSyncing}}",
+                  "onClick": "SaveSettingsAsync",
+                  "style": { "padding": [8, 16], "fontSize": 13, "borderRadius": 8 }
+                },
+                {
+                  "type": "Button",
+                  "class": "btn-danger",
+                  "label": "Reset Defaults",
+                  "onClick": "ResetDefaults"
+                }
+              ]
             }
           ]
         }

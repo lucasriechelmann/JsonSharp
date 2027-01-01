@@ -225,6 +225,22 @@ public sealed class TreeReconciler
                 : null;
         }
 
+        bool isDisabled = false;
+        if (!string.IsNullOrWhiteSpace(template.Disabled))
+        {
+            var trimmedDis = template.Disabled.Trim();
+            if (trimmedDis.StartsWith("{{", StringComparison.Ordinal) && trimmedDis.EndsWith("}}", StringComparison.Ordinal))
+                isDisabled = ExpressionEvaluator.EvaluateBool(trimmedDis[2..^2], rootState, activeScope);
+            else
+                isDisabled = ExpressionEvaluator.EvaluateBool(trimmedDis, rootState, activeScope);
+        }
+
+        var explicitError = template.ErrorText is not null
+            ? ExpressionEvaluator.Interpolate(template.ErrorText, rootState, activeScope)
+            : null;
+        if (string.IsNullOrWhiteSpace(explicitError))
+            explicitError = null;
+
         var node = new UiNode
         {
             NodeId = nodeId,
@@ -241,6 +257,9 @@ public sealed class TreeReconciler
             OnClick = template.OnClick,
             OnSubmit = template.OnSubmit,
             OnClose = template.OnClose,
+            IsDisabled = isDisabled,
+            Validation = template.Validation,
+            ExplicitErrorText = explicitError,
             IsChecked = isChecked,
             ToggleProgress = isChecked ? 1f : 0f,
             NumericValue = numericValue,
@@ -345,12 +364,16 @@ public sealed class TreeReconciler
         }
 
         if (prev.IsChecked != next.IsChecked ||
+            prev.IsDisabled != next.IsDisabled ||
+            !string.Equals(prev.ExplicitErrorText, next.ExplicitErrorText, StringComparison.Ordinal) ||
             MathF.Abs(prev.NumericValue - next.NumericValue) > 0.0001f ||
             MathF.Abs(prev.Min - next.Min) > 0.0001f ||
             MathF.Abs(prev.Max - next.Max) > 0.0001f ||
             MathF.Abs(prev.Step - next.Step) > 0.0001f)
         {
             prev.IsChecked = next.IsChecked;
+            prev.IsDisabled = next.IsDisabled;
+            prev.ExplicitErrorText = next.ExplicitErrorText;
             prev.NumericValue = next.NumericValue;
             prev.Min = next.Min;
             prev.Max = next.Max;
@@ -394,14 +417,32 @@ public sealed class TreeReconciler
         }
 
         prev.Options = next.Options;
+        prev.Validation = next.Validation;
+        if (prev.IsTouched && prev.Validation is not null && (prev.IsTextInput || prev.IsSelect))
+        {
+            var reval = prev.Validation.Validate(prev.Text);
+            if (!string.Equals(prev.ValidationError, reval, StringComparison.Ordinal))
+            {
+                prev.ValidationError = reval;
+                paintDirty = true;
+            }
+        }
+        else if (prev.Validation is null && prev.ValidationError is not null)
+        {
+            prev.ValidationError = null;
+            paintDirty = true;
+        }
 
         prev.Bind = next.Bind;
         prev.OnClick = next.OnClick;
         prev.OnSubmit = next.OnSubmit;
         prev.OnClose = next.OnClose;
         prev.CompiledOnClick = next.CompiledOnClick;
+        prev.CompiledOnClickAsync = next.CompiledOnClickAsync;
         prev.CompiledOnSubmit = next.CompiledOnSubmit;
+        prev.CompiledOnSubmitAsync = next.CompiledOnSubmitAsync;
         prev.CompiledOnClose = next.CompiledOnClose;
+        prev.CompiledOnCloseAsync = next.CompiledOnCloseAsync;
         prev.CompiledBindSetter = next.CompiledBindSetter;
         prev.Scope = next.Scope;
         prev.Props = next.Props;

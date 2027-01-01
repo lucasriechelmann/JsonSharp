@@ -19,6 +19,12 @@ public sealed class UiNode
     public string? OnClick { get; set; }
     public string? OnSubmit { get; set; }
     public string? OnClose { get; set; }
+    public bool IsDisabled { get; set; }
+    public bool IsBusy { get; set; }
+    public ValidationRules? Validation { get; set; }
+    public string? ExplicitErrorText { get; set; }
+    public string? ValidationError { get; set; }
+    public bool IsTouched { get; set; }
     public bool IsChecked { get; set; }
     public float NumericValue { get; set; }
     public float Min { get; set; }
@@ -27,8 +33,11 @@ public sealed class UiNode
 
     // Zero-reflection delegates populated by Roslyn $model source generator
     public Action? CompiledOnClick { get; set; }
+    public Func<Task>? CompiledOnClickAsync { get; set; }
     public Action? CompiledOnSubmit { get; set; }
+    public Func<Task>? CompiledOnSubmitAsync { get; set; }
     public Action? CompiledOnClose { get; set; }
+    public Func<Task>? CompiledOnCloseAsync { get; set; }
     public Action<object?>? CompiledBindSetter { get; set; }
 
     public IReadOnlyDictionary<string, object?> Scope { get; set; } = EmptyScope;
@@ -73,15 +82,19 @@ public sealed class UiNode
     public bool HasSelection => SelectionAnchor != CaretIndex;
     public int SelectionStart => Math.Min(SelectionAnchor, CaretIndex);
     public int SelectionEnd => Math.Max(SelectionAnchor, CaretIndex);
+    public string? EffectiveError => !string.IsNullOrWhiteSpace(ExplicitErrorText) ? ExplicitErrorText : ValidationError;
+    public bool IsValid => string.IsNullOrWhiteSpace(EffectiveError);
 
     public bool IsFocusable =>
-        IsTextInput ||
-        IsToggle ||
-        IsSlider ||
-        IsSelect ||
-        Type.Equals("Button", StringComparison.OrdinalIgnoreCase) ||
-        !string.IsNullOrEmpty(OnClick) ||
-        CompiledOnClick is not null;
+        !IsDisabled &&
+        (IsTextInput ||
+         IsToggle ||
+         IsSlider ||
+         IsSelect ||
+         Type.Equals("Button", StringComparison.OrdinalIgnoreCase) ||
+         !string.IsNullOrEmpty(OnClick) ||
+         CompiledOnClick is not null ||
+         CompiledOnClickAsync is not null);
 
     public bool IsInteractive => IsFocusable;
 

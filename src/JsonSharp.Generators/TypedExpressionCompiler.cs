@@ -75,7 +75,7 @@ internal sealed class TypedExpressionCompiler
         return $"JsonSharp.Core.State.TypedRuntime.IsTruthy({cs})";
     }
 
-    public (string? ActionLambda, bool Valid) CompileAction(string actionExpr, Dictionary<string, ScopedVar> scope, int line)
+    public (string? ActionLambda, bool IsAsync, bool Valid) CompileAction(string actionExpr, Dictionary<string, ScopedVar> scope, int line)
     {
         var trimmed = actionExpr.Trim();
         string methodName;
@@ -101,10 +101,39 @@ internal sealed class TypedExpressionCompiler
         if (method is null)
         {
             _spc.ReportDiagnostic(Diagnostic.Create(_unknownMemberDiag, Location.None, $"{methodName}({argExprs.Count} args)", _modelSymbol.Name, _fileName, line));
-            return (null, false);
+            return (null, false, false);
         }
 
-        return ($"() => model.{method.Name}({string.Join(", ", argExprs)})", true);
+        var call = $"model.{method.Name}({string.Join(", ", argExprs)})";
+        if (IsTaskType(method.ReturnType, out var isValueTask))
+        {
+            var asyncCall = isValueTask ? $"{call}.AsTask()" : call;
+            return ($"() => {asyncCall}", true, true);
+        }
+
+        return ($"() => {call}", false, true);
+    }
+
+    private static bool IsTaskType(ITypeSymbol? type, out bool isValueTask)
+    {
+        isValueTask = false;
+        if (type is not INamedTypeSymbol named)
+            return false;
+
+        var ns = named.ContainingNamespace?.ToDisplayString();
+        if (ns != "System.Threading.Tasks")
+            return false;
+
+        if (named.Name == "Task")
+            return true;
+
+        if (named.Name == "ValueTask")
+        {
+            isValueTask = true;
+            return true;
+        }
+
+        return false;
     }
 
     public (string ReadCs, string WriteLambda, ITypeSymbol? ValueType)? CompileBind(string bindPath, int line)

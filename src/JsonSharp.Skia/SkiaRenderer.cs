@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using JsonSharp.Core.Layout;
+using JsonSharp.Core.State;
 using JsonSharp.Core.Styling;
 using SkiaSharp;
 
@@ -17,7 +18,13 @@ public sealed class SkiaRenderer : IDisposable
         _textMeasurer = textMeasurer;
     }
 
-    public void Render(SKCanvas canvas, UiNode? root, Size viewport, string? errorOverlay, bool caretVisible = true)
+    public void Render(
+        SKCanvas canvas,
+        UiNode? root,
+        Size viewport,
+        string? errorOverlay,
+        bool caretVisible = true,
+        IReadOnlyList<ToastMessage>? toasts = null)
     {
         canvas.Clear(new SKColor(24, 24, 37, 255));
 
@@ -25,13 +32,22 @@ public sealed class SkiaRenderer : IDisposable
         {
             var deferredModals = new List<UiNode>();
             var deferredDropdowns = new List<UiNode>();
-            RenderNode(canvas, root, parentOpacity: 1f, caretVisible, deferredModals, deferredDropdowns);
+            var deferredErrors = new List<UiNode>();
+            RenderNode(canvas, root, parentOpacity: 1f, caretVisible, deferredModals, deferredDropdowns, deferredErrors);
+
+            foreach (var errNode in deferredErrors)
+                RenderValidationErrorBadge(canvas, errNode, viewport);
 
             foreach (var modal in deferredModals)
                 RenderModal(canvas, modal, caretVisible, deferredDropdowns);
 
             foreach (var dd in deferredDropdowns)
                 RenderDropdownPopup(canvas, dd, viewport);
+        }
+
+        if (toasts is { Count: > 0 })
+        {
+            RenderToasts(canvas, viewport, toasts);
         }
 
         if (!string.IsNullOrWhiteSpace(errorOverlay))
@@ -54,14 +70,25 @@ public sealed class SkiaRenderer : IDisposable
         canvas.DrawRect(rect, bgPaint);
 
         var nestedModals = new List<UiNode>();
+        var modalErrors = new List<UiNode>();
         foreach (var child in modal.Children)
-            RenderNode(canvas, child, parentOpacity: style.Opacity ?? 1f, caretVisible, nestedModals, deferredDropdowns);
+            RenderNode(canvas, child, parentOpacity: style.Opacity ?? 1f, caretVisible, nestedModals, deferredDropdowns, modalErrors);
+
+        foreach (var errNode in modalErrors)
+            RenderValidationErrorBadge(canvas, errNode, new Size(modal.Bounds.Width, modal.Bounds.Height));
 
         foreach (var nested in nestedModals)
             RenderModal(canvas, nested, caretVisible, deferredDropdowns);
     }
 
-    private void RenderNode(SKCanvas canvas, UiNode node, float parentOpacity, bool caretVisible, List<UiNode> deferredModals, List<UiNode> deferredDropdowns)
+    private void RenderNode(
+        SKCanvas canvas,
+        UiNode node,
+        float parentOpacity,
+        bool caretVisible,
+        List<UiNode> deferredModals,
+        List<UiNode> deferredDropdowns,
+        List<UiNode> deferredErrors)
     {
         if (node.IsModal)
         {
@@ -70,7 +97,8 @@ public sealed class SkiaRenderer : IDisposable
         }
 
         var style = node.ResolveRenderStyle();
-        var opacity = Math.Clamp(parentOpacity * (style.Opacity ?? 1f), 0f, 1f);
+        var disabledFactor = node.IsDisabled || node.IsBusy ? 0.58f : 1f;
+        var opacity = Math.Clamp(parentOpacity * (style.Opacity ?? 1f) * disabledFactor, 0f, 1f);
         if (opacity <= 0.001f)
             return;
 
@@ -100,6 +128,8 @@ public sealed class SkiaRenderer : IDisposable
         if (type == "select")
         {
             DrawSelectBox(canvas, node, rect, style, radius, opacity);
+            if (!node.IsValid)
+                deferredErrors.Add(node);
             if (node.IsDropdownOpen)
                 deferredDropdowns.Add(node);
             return;
@@ -157,14 +187,22 @@ public sealed class SkiaRenderer : IDisposable
         // Border stroke
         var borderColor = style.BorderColor;
         var borderWidth = style.BorderWidth ?? 0f;
-        if (type == "textinput" && borderColor is null)
+        if (type == "textinput")
         {
-            borderColor = node.IsFocused
-                ? new UiColor(137, 180, 250)
-                : node.IsHovered
-                    ? new UiColor(88, 91, 112)
-                    : new UiColor(69, 71, 90);
-            borderWidth = node.IsFocused ? 2f : 1f;
+            if (!node.IsValid)
+            {
+                borderColor = new UiColor(243, 139, 168);
+                borderWidth = 2f;
+            }
+            else if (borderColor is null)
+            {
+                borderColor = node.IsFocused
+                    ? new UiColor(137, 180, 250)
+                    : node.IsHovered
+                        ? new UiColor(88, 91, 112)
+                        : new UiColor(69, 71, 90);
+                borderWidth = node.IsFocused ? 2f : 1f;
+            }
         }
 
         if (borderColor.HasValue && borderWidth > 0f)
@@ -194,12 +232,16 @@ public sealed class SkiaRenderer : IDisposable
         if (type == "textinput")
         {
             DrawTextInput(canvas, node, rect, style, opacity, caretVisible);
+            if (!node.IsValid)
+                deferredErrors.Add(node);
             return;
         }
 
         if (type == "button" && node.Children.Count == 0)
         {
             var label = node.Label ?? node.Text ?? string.Empty;
+            if (node.IsBusy && !label.EndsWith("...", StringComparison.Ordinal))
+                label += " ...";
             var padding = style.Padding ?? new Thickness(10f, 18f);
             var inner = new SKRect(
                 rect.Left + padding.Left,
@@ -215,7 +257,7 @@ public sealed class SkiaRenderer : IDisposable
 
         if (type == "scrollview")
         {
-            RenderScrollView(canvas, node, rect, radius, opacity, caretVisible, deferredModals, deferredDropdowns);
+            RenderScrollView(canvas, node, rect, radius, opacity, caretVisible, deferredModals, deferredDropdowns, deferredErrors);
             return;
         }
 
@@ -229,13 +271,22 @@ public sealed class SkiaRenderer : IDisposable
             }
 
             foreach (var child in node.Children)
-                RenderNode(canvas, child, opacity, caretVisible, deferredModals, deferredDropdowns);
+                RenderNode(canvas, child, opacity, caretVisible, deferredModals, deferredDropdowns, deferredErrors);
 
             canvas.RestoreToCount(saveCount);
         }
     }
 
-    private void RenderScrollView(SKCanvas canvas, UiNode node, SKRect rect, float radius, float opacity, bool caretVisible, List<UiNode> deferredModals, List<UiNode> deferredDropdowns)
+    private void RenderScrollView(
+        SKCanvas canvas,
+        UiNode node,
+        SKRect rect,
+        float radius,
+        float opacity,
+        bool caretVisible,
+        List<UiNode> deferredModals,
+        List<UiNode> deferredDropdowns,
+        List<UiNode> deferredErrors)
     {
         int saveCount = canvas.Save();
         if (radius > 0f)
@@ -262,7 +313,7 @@ public sealed class SkiaRenderer : IDisposable
             if (childBottom < rect.Top - 20f || childTop > rect.Bottom + 20f)
                 continue;
 
-            RenderNode(canvas, child, opacity, caretVisible, deferredModals, deferredDropdowns);
+            RenderNode(canvas, child, opacity, caretVisible, deferredModals, deferredDropdowns, deferredErrors);
         }
 
         canvas.RestoreToCount(saveCount);
@@ -561,8 +612,10 @@ public sealed class SkiaRenderer : IDisposable
     private void DrawSelectBox(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float radius, float opacity)
     {
         var bg = style.Background ?? new UiColor(30, 30, 46);
-        var borderCol = style.BorderColor ?? (node.IsFocused || node.IsDropdownOpen ? new UiColor(137, 180, 250) : new UiColor(69, 71, 90));
-        var bw = style.BorderWidth ?? (node.IsFocused || node.IsDropdownOpen ? 2f : 1f);
+        var borderCol = !node.IsValid
+            ? new UiColor(243, 139, 168)
+            : (style.BorderColor ?? (node.IsFocused || node.IsDropdownOpen ? new UiColor(137, 180, 250) : new UiColor(69, 71, 90)));
+        var bw = !node.IsValid ? 2f : (style.BorderWidth ?? (node.IsFocused || node.IsDropdownOpen ? 2f : 1f));
         var r = radius > 0f ? radius : 8f;
 
         using var fill = new SKPaint { Color = ToSkColor(bg, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
@@ -609,6 +662,117 @@ public sealed class SkiaRenderer : IDisposable
         {
             canvas.DrawLine(chevX - 4f, chevY - 2f, chevX, chevY + 2f, chevPaint);
             canvas.DrawLine(chevX, chevY + 2f, chevX + 4f, chevY - 2f, chevPaint);
+        }
+    }
+
+    private void RenderValidationErrorBadge(SKCanvas canvas, UiNode node, Size viewport)
+    {
+        var msg = node.EffectiveError;
+        if (string.IsNullOrWhiteSpace(msg))
+            return;
+
+        var label = "! " + msg;
+        using var font = _textMeasurer.CreateFont(11f, FontWeight.Medium, null, label);
+        var textW = font.MeasureText(label);
+        const float padX = 8f;
+        const float badgeH = 20f;
+        var badgeW = MathF.Min(textW + padX * 2f, MathF.Max(140f, viewport.Width - 16f));
+        var x = Math.Clamp(node.Bounds.Right - badgeW - 10f, 8f, MathF.Max(8f, viewport.Width - badgeW - 8f));
+        var y = Math.Clamp(node.Bounds.Bottom - 9f, 8f, MathF.Max(8f, viewport.Height - badgeH - 8f));
+
+        var rect = new SKRect(x, y, x + badgeW, y + badgeH);
+        using var shadow = SKImageFilter.CreateDropShadowOnly(0, 2, 4, 4, new SKColor(0, 0, 0, 120));
+        using var shPaint = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Fill, IsAntialias = true, ImageFilter = shadow };
+        canvas.DrawRoundRect(rect, 6f, 6f, shPaint);
+
+        using var bgPaint = new SKPaint { Color = new SKColor(48, 22, 32, 250), Style = SKPaintStyle.Fill, IsAntialias = true };
+        using var borderPaint = new SKPaint { Color = new SKColor(243, 139, 168, 240), Style = SKPaintStyle.Stroke, StrokeWidth = 1f, IsAntialias = true };
+        canvas.DrawRoundRect(rect, 6f, 6f, bgPaint);
+        canvas.DrawRoundRect(rect, 6f, 6f, borderPaint);
+
+        var metrics = font.Metrics;
+        var baseline = rect.MidY - (metrics.Ascent + metrics.Descent) / 2f;
+        using var txtPaint = new SKPaint { Color = new SKColor(250, 194, 210, 255), IsAntialias = true };
+        canvas.DrawText(label, rect.Left + padX, baseline, SKTextAlign.Left, font, txtPaint);
+    }
+
+    private void RenderToasts(SKCanvas canvas, Size viewport, IReadOnlyList<ToastMessage> toasts)
+    {
+        const float margin = 18f;
+        const float gap = 10f;
+        const float padX = 14f;
+        const float padY = 11f;
+        var maxToastW = MathF.Min(340f, MathF.Max(200f, viewport.Width - margin * 2f));
+        float cursorBottom = viewport.Height - margin;
+
+        using var font = _textMeasurer.CreateFont(13f, FontWeight.Medium, null);
+        var lineH = SkiaTextMeasurer.GetLineHeight(font, 13f);
+        var metrics = font.Metrics;
+
+        for (int i = toasts.Count - 1; i >= 0; i--)
+        {
+            var t = toasts[i];
+            var op = t.Opacity;
+            if (op <= 0.01f)
+                continue;
+
+            var accent = t.Severity switch
+            {
+                ToastSeverity.Success => new UiColor(166, 227, 161),
+                ToastSeverity.Warning => new UiColor(249, 226, 175),
+                ToastSeverity.Error => new UiColor(243, 139, 168),
+                _ => new UiColor(137, 180, 250)
+            };
+            var icon = t.Severity switch
+            {
+                ToastSeverity.Success => "✓",
+                ToastSeverity.Warning => "!",
+                ToastSeverity.Error => "×",
+                _ => "i"
+            };
+
+            var lines = SkiaTextMeasurer.WrapLines(t.Message, font, maxToastW - padX * 2f - 28f);
+            var h = padY * 2f + MathF.Max(1, lines.Count) * lineH;
+            var slideOffset = (1f - Math.Clamp(t.EnterProgress, 0f, 1f)) * 18f;
+            var top = cursorBottom - h + slideOffset;
+            var left = viewport.Width - margin - maxToastW;
+            var rect = new SKRect(left, top, left + maxToastW, top + h);
+
+            using var shadow = SKImageFilter.CreateDropShadowOnly(0, 6, 10, 10, new SKColor(0, 0, 0, (byte)(140 * op)));
+            using var shadowPaint = new SKPaint { Color = SKColors.Black, Style = SKPaintStyle.Fill, IsAntialias = true, ImageFilter = shadow };
+            canvas.DrawRoundRect(rect, 10f, 10f, shadowPaint);
+
+            using var bgPaint = new SKPaint { Color = ToSkColor(new UiColor(30, 30, 46, 248), op), Style = SKPaintStyle.Fill, IsAntialias = true };
+            using var borderPaint = new SKPaint { Color = ToSkColor(accent, op * 0.55f), Style = SKPaintStyle.Stroke, StrokeWidth = 1.2f, IsAntialias = true };
+            canvas.DrawRoundRect(rect, 10f, 10f, bgPaint);
+            canvas.DrawRoundRect(rect, 10f, 10f, borderPaint);
+
+            // Severity left pill bar
+            var barRect = new SKRect(rect.Left + 4f, rect.Top + 6f, rect.Left + 8f, rect.Bottom - 6f);
+            using var barPaint = new SKPaint { Color = ToSkColor(accent, op), Style = SKPaintStyle.Fill, IsAntialias = true };
+            canvas.DrawRoundRect(barRect, 2f, 2f, barPaint);
+
+            // Circular icon badge
+            var cx = rect.Left + 24f;
+            var cy = rect.MidY;
+            using var badgeBg = new SKPaint { Color = ToSkColor(accent, op * 0.2f), Style = SKPaintStyle.Fill, IsAntialias = true };
+            canvas.DrawCircle(cx, cy, 9.5f, badgeBg);
+            using var iconFont = _textMeasurer.CreateFont(11.5f, FontWeight.Bold, null, icon);
+            using var iconPaint = new SKPaint { Color = ToSkColor(accent, op), IsAntialias = true };
+            var iconW = iconFont.MeasureText(icon);
+            var iconBase = cy - (iconFont.Metrics.Ascent + iconFont.Metrics.Descent) / 2f;
+            canvas.DrawText(icon, cx - iconW / 2f, iconBase, SKTextAlign.Left, iconFont, iconPaint);
+
+            // Toast message lines
+            using var textPaint = new SKPaint { Color = ToSkColor(new UiColor(205, 214, 244), op), IsAntialias = true };
+            var totalH = lines.Count * lineH;
+            var startY = rect.Top + (rect.Height - totalH) / 2f - metrics.Ascent + (lineH - (metrics.Descent - metrics.Ascent)) / 2f;
+            for (int li = 0; li < lines.Count; li++)
+            {
+                canvas.DrawText(lines[li], rect.Left + 42f, startY + li * lineH, SKTextAlign.Left, font, textPaint);
+            }
+
+            cursorBottom -= (h + gap);
         }
     }
 

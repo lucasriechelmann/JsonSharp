@@ -3,6 +3,8 @@
   "activePage": "tasks",
   "showAboutModal": false,
   "newTaskText": "",
+  "taskInputError": "",
+  "isSyncing": false,
   "filter": "all",
   "isDarkMode": true,
   "cardRadius": 12,

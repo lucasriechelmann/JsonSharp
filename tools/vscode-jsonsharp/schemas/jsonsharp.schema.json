@@ -123,15 +123,75 @@
         },
         "onClick": {
           "type": "string",
-          "description": "Method name or call expression on state (e.g. \u0027Increment\u0027 or \u0027Remove(item.id)\u0027)."
+          "description": "Sync or async Task method name/call expression on state (e.g. \u0027SyncTasksAsync\u0027 or \u0027Remove(item.id)\u0027)."
         },
         "onSubmit": {
           "type": "string",
-          "description": "Method name or call expression invoked when pressing Enter in a TextInput."
+          "description": "Sync or async Task action invoked when pressing Enter in a valid TextInput."
         },
         "onClose": {
           "type": "string",
           "description": "Action invoked when clicking Modal backdrop or pressing Escape."
+        },
+        "disabled": {
+          "description": "Boolean or {{expression}} disabling pointer and keyboard interaction.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "errorText": {
+          "type": "string",
+          "description": "Explicit validation error text (supports {{expression}}) shown below TextInput or Select."
+        },
+        "validation": {
+          "type": "object",
+          "description": "Declarative form validation rules for TextInput/Select.",
+          "properties": {
+            "required": {
+              "type": "boolean"
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "pattern": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Shorthand validation rule requiring non-empty input."
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Shorthand minimum text length validation rule."
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Shorthand maximum text length validation rule."
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Shorthand regex pattern validation rule."
+        },
+        "validationMessage": {
+          "type": "string",
+          "description": "Custom error message for shorthand validation rules."
         },
         "style": {
           "$ref": "#/$defs/style"

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using JsonSharp.Core.Components;
 using JsonSharp.Core.HotReload;
 using JsonSharp.Core.Layout;
@@ -23,6 +24,9 @@ public sealed class UiSession : IDisposable
     private readonly MarkupFileWatcher? _watcher;
     private readonly TransitionAnimator _animator = new();
     private readonly CompiledViewBuilder? _compiledBuilder;
+    private readonly ConcurrentQueue<Action> _dispatchQueue = new();
+    private readonly HashSet<string> _busyNodeIds = new(StringComparer.Ordinal);
+    private readonly ToastHub _toasts;
 
     private ElementTemplate _template;
     private LayoutEngine _layoutEngine;
@@ -38,9 +42,11 @@ public sealed class UiSession : IDisposable
     public StyleSheet StyleSheet { get; private set; }
     public string? BaseDirectory { get; }
     public ComponentRegistry Components => _registry;
+    public ToastHub Toasts => _toasts;
     public UiNode? Root => _root;
     public string? LastError => _lastError;
-    public bool NeedsRedraw => _treeDirty || _layoutDirty || _paintDirty;
+    public bool HasPendingAsyncActions { get { lock (_sync) return _busyNodeIds.Count > 0; } }
+    public bool NeedsRedraw => _treeDirty || _layoutDirty || _paintDirty || !_dispatchQueue.IsEmpty || _toasts.HasActiveToasts;
 
     public event Action? Invalidated;
 
@@ -65,6 +71,8 @@ public sealed class UiSession : IDisposable
         _registry = registry ?? new ComponentRegistry();
         _reconciler = new TreeReconciler(_registry);
         _layoutEngine = new LayoutEngine(textMeasurer);
+        _toasts = state is IToastAwareState toastAware ? toastAware.Toasts : new ToastHub();
+        _toasts.Changed += () => MarkPaintDirty();
 
         _stateSubscription = new ReactiveStateSubscription(state);
         _stateSubscription.StateChanged += () => MarkTreeDirty();
@@ -218,15 +226,91 @@ public sealed class UiSession : IDisposable
         Invalidated?.Invoke();
     }
 
-    public bool TickAnimations(float deltaSeconds)
+    public void Post(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        _dispatchQueue.Enqueue(action);
+        Invalidated?.Invoke();
+    }
+
+    public bool DrainDispatchQueue()
+    {
+        bool ranAny = false;
+        while (_dispatchQueue.TryDequeue(out var action))
+        {
+            ranAny = true;
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                SetError($"Dispatched UI action failed: {ex.Message}");
+            }
+        }
+        return ranAny;
+    }
+
+    public string Notify(string message, ToastSeverity severity = ToastSeverity.Info, int durationMs = 3200) =>
+        _toasts.Show(message, severity, durationMs);
+
+    public bool ValidateNode(UiNode node)
+    {
+        if (node.Validation is null)
+            return node.IsValid;
+
+        node.IsTouched = true;
+        var nextErr = node.Validation.Validate(node.Text);
+        if (!string.Equals(node.ValidationError, nextErr, StringComparison.Ordinal))
+        {
+            node.ValidationError = nextErr;
+            MarkPaintDirty();
+        }
+        return node.IsValid;
+    }
+
+    public bool ValidateAll()
     {
         lock (_sync)
         {
+            if (_root is null)
+                return true;
+            var allValid = ValidateSubtree(_root);
+            if (!allValid)
+                _paintDirty = true;
+            return allValid;
+        }
+    }
+
+    private static bool ValidateSubtree(UiNode node)
+    {
+        bool valid = true;
+        if (node.Validation is not null && (node.IsTextInput || node.IsSelect))
+        {
+            node.IsTouched = true;
+            node.ValidationError = node.Validation.Validate(node.Text);
+            if (!node.IsValid)
+                valid = false;
+        }
+        foreach (var child in node.Children)
+        {
+            if (!ValidateSubtree(child))
+                valid = false;
+        }
+        return valid;
+    }
+
+    public bool TickAnimations(float deltaSeconds)
+    {
+        DrainDispatchQueue();
+        lock (_sync)
+        {
             var (running, layoutAffected) = _animator.Advance(deltaSeconds);
-            if (!running)
+            var toastsActive = _toasts.Tick(deltaSeconds);
+            if (!running && !toastsActive)
                 return false;
 
-            if (_root is not null)
+            if (_root is not null && running)
                 ApplyAnimations(_root);
 
             if (layoutAffected)
@@ -238,6 +322,7 @@ public sealed class UiSession : IDisposable
 
     public bool Update(Size viewportSize)
     {
+        DrainDispatchQueue();
         lock (_sync)
         {
             if (viewportSize != _lastViewport)
@@ -276,7 +361,10 @@ public sealed class UiSession : IDisposable
             }
 
             if (_root is not null)
+            {
+                SyncBusyFlags(_root);
                 ApplyAnimations(_root);
+            }
 
             if (_layoutDirty && _root is not null)
             {
@@ -348,8 +436,77 @@ public sealed class UiSession : IDisposable
             ApplyAnimations(child);
     }
 
+    private void SyncBusyFlags(UiNode node)
+    {
+        node.IsBusy = _busyNodeIds.Contains(node.NodeId);
+        foreach (var child in node.Children)
+            SyncBusyFlags(child);
+    }
+
+    private void ObserveAsyncAction(UiNode node, object? maybeTask, string actionLabel)
+    {
+        Task? task = maybeTask switch
+        {
+            Task t => t,
+            ValueTask vt => vt.AsTask(),
+            _ => null
+        };
+
+        if (task is null)
+            return;
+
+        if (task.IsCompleted)
+        {
+            if (task.IsFaulted)
+            {
+                var err = task.Exception?.GetBaseException().Message ?? "Unknown async error";
+                _toasts.Error($"{actionLabel} failed: {err}");
+            }
+            return;
+        }
+
+        var nodeId = node.NodeId;
+        lock (_sync)
+        {
+            _busyNodeIds.Add(nodeId);
+            node.IsBusy = true;
+            _paintDirty = true;
+        }
+        Invalidated?.Invoke();
+
+        _ = ObserveTaskInternalAsync(nodeId, task, actionLabel);
+    }
+
+    private async Task ObserveTaskInternalAsync(string nodeId, Task task, string actionLabel)
+    {
+        try
+        {
+            await task.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _toasts.Error($"{actionLabel} failed: {ex.Message}");
+        }
+        finally
+        {
+            Post(() =>
+            {
+                lock (_sync)
+                {
+                    _busyNodeIds.Remove(nodeId);
+                    _treeDirty = true;
+                    _paintDirty = true;
+                }
+                Invalidated?.Invoke();
+            });
+        }
+    }
+
     public bool DispatchClick(UiNode node)
     {
+        if (node.IsDisabled || node.IsBusy)
+            return false;
+
         if (node.IsSelect)
         {
             node.IsDropdownOpen = !node.IsDropdownOpen;
@@ -371,13 +528,31 @@ public sealed class UiSession : IDisposable
                 ExpressionEvaluator.SetMemberValue(node.Bind, nextVal, State, node.Scope);
             }
 
-            if (node.CompiledOnClick is not null)
+            if (node.CompiledOnClickAsync is not null)
+                ObserveAsyncAction(node, node.CompiledOnClickAsync(), node.OnClick ?? "Toggle action");
+            else if (node.CompiledOnClick is not null)
                 node.CompiledOnClick();
-            else if (!string.IsNullOrWhiteSpace(node.OnClick))
-                ExpressionEvaluator.InvokeAction(node.OnClick, State, node.Scope);
+            else if (!string.IsNullOrWhiteSpace(node.OnClick) && ExpressionEvaluator.InvokeActionWithResult(node.OnClick, State, node.Scope, out var toggleRes))
+                ObserveAsyncAction(node, toggleRes, node.OnClick);
 
             MarkTreeDirty();
             return true;
+        }
+
+        if (node.CompiledOnClickAsync is not null)
+        {
+            try
+            {
+                var t = node.CompiledOnClickAsync();
+                ObserveAsyncAction(node, t, node.OnClick ?? "Action");
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled async action failed: {ex.Message}");
+                return false;
+            }
         }
 
         if (node.CompiledOnClick is not null)
@@ -400,9 +575,12 @@ public sealed class UiSession : IDisposable
 
         try
         {
-            var invoked = ExpressionEvaluator.InvokeAction(node.OnClick, State, node.Scope);
+            var invoked = ExpressionEvaluator.InvokeActionWithResult(node.OnClick, State, node.Scope, out var result);
             if (invoked)
+            {
+                ObserveAsyncAction(node, result, node.OnClick);
                 MarkTreeDirty();
+            }
             return invoked;
         }
         catch (Exception ex)
@@ -414,12 +592,14 @@ public sealed class UiSession : IDisposable
 
     public bool SelectDropdownOption(UiNode selectNode, string value)
     {
-        if (!selectNode.IsSelect)
+        if (!selectNode.IsSelect || selectNode.IsDisabled)
             return false;
 
         selectNode.Text = value;
         selectNode.IsDropdownOpen = false;
         selectNode.HoveredOptionIndex = -1;
+        selectNode.IsTouched = true;
+        selectNode.ValidationError = selectNode.Validation?.Validate(value);
 
         if (selectNode.CompiledBindSetter is not null)
         {
@@ -430,10 +610,12 @@ public sealed class UiSession : IDisposable
             ExpressionEvaluator.SetMemberValue(selectNode.Bind, value, State, selectNode.Scope);
         }
 
-        if (selectNode.CompiledOnClick is not null)
+        if (selectNode.CompiledOnClickAsync is not null)
+            ObserveAsyncAction(selectNode, selectNode.CompiledOnClickAsync(), selectNode.OnClick ?? "Select action");
+        else if (selectNode.CompiledOnClick is not null)
             selectNode.CompiledOnClick();
-        else if (!string.IsNullOrWhiteSpace(selectNode.OnClick))
-            ExpressionEvaluator.InvokeAction(selectNode.OnClick, State, selectNode.Scope);
+        else if (!string.IsNullOrWhiteSpace(selectNode.OnClick) && ExpressionEvaluator.InvokeActionWithResult(selectNode.OnClick, State, selectNode.Scope, out var selRes))
+            ObserveAsyncAction(selectNode, selRes, selectNode.OnClick);
 
         MarkTreeDirty();
         return true;
@@ -469,9 +651,14 @@ public sealed class UiSession : IDisposable
 
     public bool UpdateInputText(UiNode inputNode, string newText)
     {
+        if (inputNode.IsDisabled)
+            return false;
+
         inputNode.Text = newText;
         inputNode.CaretIndex = Math.Clamp(inputNode.CaretIndex, 0, newText.Length);
         inputNode.SelectionAnchor = Math.Clamp(inputNode.SelectionAnchor, 0, newText.Length);
+        inputNode.IsTouched = true;
+        inputNode.ValidationError = inputNode.Validation?.Validate(newText);
 
         if (inputNode.CompiledBindSetter is not null)
         {
@@ -496,6 +683,28 @@ public sealed class UiSession : IDisposable
 
     public bool DispatchSubmit(UiNode inputNode)
     {
+        if (inputNode.IsDisabled || inputNode.IsBusy)
+            return false;
+
+        if (!ValidateNode(inputNode))
+            return false;
+
+        if (inputNode.CompiledOnSubmitAsync is not null)
+        {
+            try
+            {
+                var t = inputNode.CompiledOnSubmitAsync();
+                ObserveAsyncAction(inputNode, t, inputNode.OnSubmit ?? "Submit");
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled async submit failed: {ex.Message}");
+                return false;
+            }
+        }
+
         if (inputNode.CompiledOnSubmit is not null)
         {
             try
@@ -516,9 +725,12 @@ public sealed class UiSession : IDisposable
 
         try
         {
-            var invoked = ExpressionEvaluator.InvokeAction(inputNode.OnSubmit, State, inputNode.Scope);
+            var invoked = ExpressionEvaluator.InvokeActionWithResult(inputNode.OnSubmit, State, inputNode.Scope, out var result);
             if (invoked)
+            {
+                ObserveAsyncAction(inputNode, result, inputNode.OnSubmit);
                 MarkTreeDirty();
+            }
             return invoked;
         }
         catch (Exception ex)
@@ -530,6 +742,22 @@ public sealed class UiSession : IDisposable
 
     public bool DispatchCloseModal(UiNode modalNode)
     {
+        if (modalNode.CompiledOnCloseAsync is not null)
+        {
+            try
+            {
+                var t = modalNode.CompiledOnCloseAsync();
+                ObserveAsyncAction(modalNode, t, modalNode.OnClose ?? "Modal close");
+                MarkTreeDirty();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SetError($"Compiled async modal close failed: {ex.Message}");
+                return false;
+            }
+        }
+
         if (modalNode.CompiledOnClose is not null)
         {
             try
@@ -550,9 +778,12 @@ public sealed class UiSession : IDisposable
 
         try
         {
-            var invoked = ExpressionEvaluator.InvokeAction(modalNode.OnClose, State, modalNode.Scope);
+            var invoked = ExpressionEvaluator.InvokeActionWithResult(modalNode.OnClose, State, modalNode.Scope, out var result);
             if (invoked)
+            {
+                ObserveAsyncAction(modalNode, result, modalNode.OnClose);
                 MarkTreeDirty();
+            }
             return invoked;
         }
         catch (Exception ex)

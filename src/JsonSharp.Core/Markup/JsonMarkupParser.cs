@@ -63,6 +63,14 @@ public static class JsonMarkupParser
         string? onClick = null;
         string? onSubmit = null;
         string? onClose = null;
+        string? disabledExpr = null;
+        string? errorText = null;
+        ValidationRules? validation = null;
+        bool valRequired = false;
+        int? valMinLen = null;
+        int? valMaxLen = null;
+        string? valPattern = null;
+        string? valMessage = null;
         float? min = null;
         float? max = null;
         float? step = null;
@@ -155,6 +163,37 @@ public static class JsonMarkupParser
                 case "onclose":
                     onClose = ExpectString(prop.Value, propPath);
                     break;
+                case "disabled":
+                    disabledExpr = prop.Value.ValueKind switch
+                    {
+                        JsonValueKind.True => "true",
+                        JsonValueKind.False => "false",
+                        JsonValueKind.String => prop.Value.GetString(),
+                        _ => throw new MarkupParseException($"Expected boolean or expression string for '{propPath}'.", propPath)
+                    };
+                    break;
+                case "errortext":
+                    errorText = ExpectString(prop.Value, propPath);
+                    break;
+                case "validation":
+                case "rules":
+                    validation = ParseValidationRules(prop.Value, propPath);
+                    break;
+                case "required":
+                    valRequired = prop.Value.ValueKind == JsonValueKind.True;
+                    break;
+                case "minlength":
+                    valMinLen = Math.Max(0, (int)MathF.Round(ParseFloat(prop.Value, propPath)));
+                    break;
+                case "maxlength":
+                    valMaxLen = Math.Max(1, (int)MathF.Round(ParseFloat(prop.Value, propPath)));
+                    break;
+                case "pattern":
+                    valPattern = ExpectString(prop.Value, propPath);
+                    break;
+                case "validationmessage":
+                    valMessage = ExpectString(prop.Value, propPath);
+                    break;
                 case "style":
                     (style, dynamicStyle) = ParseStyleWithDynamic(prop.Value, propPath);
                     break;
@@ -199,6 +238,16 @@ public static class JsonMarkupParser
         if (string.IsNullOrWhiteSpace(type))
             throw new MarkupParseException($"Missing required 'type' property at '{path}'.", path);
 
+        if (valRequired || valMinLen.HasValue || valMaxLen.HasValue || !string.IsNullOrEmpty(valPattern) || !string.IsNullOrEmpty(valMessage))
+        {
+            validation = new ValidationRules(
+                Required: valRequired || (validation?.Required ?? false),
+                MinLength: valMinLen ?? validation?.MinLength,
+                MaxLength: valMaxLen ?? validation?.MaxLength,
+                Pattern: valPattern ?? validation?.Pattern,
+                Message: valMessage ?? validation?.Message);
+        }
+
         return new ElementTemplate
         {
             Type = type,
@@ -219,6 +268,9 @@ public static class JsonMarkupParser
             OnClick = onClick,
             OnSubmit = onSubmit,
             OnClose = onClose,
+            Disabled = disabledExpr,
+            ErrorText = errorText,
+            Validation = validation is { HasAnyRule: true } ? validation : null,
             Min = min,
             Max = max,
             Step = step,
@@ -647,6 +699,43 @@ public static class JsonMarkupParser
             "bold" or "700" => FontWeight.Bold,
             _ => throw new MarkupParseException($"Invalid fontWeight '{s}' at '{path}'.", path)
         };
+    }
+
+    private static ValidationRules ParseValidationRules(JsonElement el, string path)
+    {
+        if (el.ValueKind != JsonValueKind.Object)
+            throw new MarkupParseException($"Expected object for '{path}'.", path);
+
+        bool required = false;
+        int? minLength = null;
+        int? maxLength = null;
+        string? pattern = null;
+        string? message = null;
+
+        foreach (var prop in el.EnumerateObject())
+        {
+            var p = $"{path}.{prop.Name}";
+            switch (prop.Name.ToLowerInvariant())
+            {
+                case "required":
+                    required = prop.Value.ValueKind == JsonValueKind.True;
+                    break;
+                case "minlength":
+                    minLength = Math.Max(0, (int)MathF.Round(ParseFloat(prop.Value, p)));
+                    break;
+                case "maxlength":
+                    maxLength = Math.Max(1, (int)MathF.Round(ParseFloat(prop.Value, p)));
+                    break;
+                case "pattern":
+                    pattern = ExpectString(prop.Value, p);
+                    break;
+                case "message":
+                    message = ExpectString(prop.Value, p);
+                    break;
+            }
+        }
+
+        return new ValidationRules(required, minLength, maxLength, pattern, message);
     }
 
     private static TextAlign ParseTextAlign(JsonElement el, string path)

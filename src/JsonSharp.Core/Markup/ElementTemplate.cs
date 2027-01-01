@@ -24,6 +24,9 @@ public sealed record ElementTemplate
     public string? OnClick { get; init; }
     public string? OnSubmit { get; init; }
     public string? OnClose { get; init; }
+    public string? Disabled { get; init; }
+    public string? ErrorText { get; init; }
+    public ValidationRules? Validation { get; init; }
     public float? Min { get; init; }
     public float? Max { get; init; }
     public float? Step { get; init; }

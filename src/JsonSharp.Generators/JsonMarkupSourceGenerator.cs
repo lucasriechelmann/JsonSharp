@@ -310,7 +310,9 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 {
                     var pl = pk.ToLowerInvariant();
                     if (pl is "$schema" or "$model" or "$comment" or "type" or "id" or "class" or "classname" or "key" or "if" or "for"
-                        or "style" or "hoverstyle" or "pressedstyle" or "focusstyle" or "children" or "onclick" or "onsubmit" or "bind")
+                        or "style" or "hoverstyle" or "pressedstyle" or "focusstyle" or "smstyle" or "mdstyle" or "lgstyle"
+                        or "children" or "onclick" or "onsubmit" or "onclose" or "bind" or "disabled" or "errortext"
+                        or "validation" or "rules" or "required" or "minlength" or "maxlength" or "pattern" or "validationmessage")
                         continue;
 
                     var rawVal = AsString(pv) ?? string.Empty;
@@ -427,26 +429,59 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var srcCs = srcRaw is not null ? compiler.CompileInterpolation(srcRaw, activeScope, el.Line) : "null";
         var fitCs = fitRaw is not null ? Quote(fitRaw) : "null";
 
-        string onClickCs = "null";
+        string onClickCs = "null", onClickAsyncCs = "null";
         if (!string.IsNullOrWhiteSpace(onClickRaw))
         {
-            var (lambda, ok) = compiler.CompileAction(onClickRaw!, activeScope, el.Line);
-            if (ok && lambda is not null) onClickCs = lambda;
+            var (lambda, isAsync, ok) = compiler.CompileAction(onClickRaw!, activeScope, el.Line);
+            if (ok && lambda is not null)
+            {
+                if (isAsync) onClickAsyncCs = lambda;
+                else onClickCs = lambda;
+            }
         }
 
-        string onSubmitCs = "null";
+        string onSubmitCs = "null", onSubmitAsyncCs = "null";
         if (!string.IsNullOrWhiteSpace(onSubmitRaw))
         {
-            var (lambda, ok) = compiler.CompileAction(onSubmitRaw!, activeScope, el.Line);
-            if (ok && lambda is not null) onSubmitCs = lambda;
+            var (lambda, isAsync, ok) = compiler.CompileAction(onSubmitRaw!, activeScope, el.Line);
+            if (ok && lambda is not null)
+            {
+                if (isAsync) onSubmitAsyncCs = lambda;
+                else onSubmitCs = lambda;
+            }
         }
 
-        string onCloseCs = "null";
+        string onCloseCs = "null", onCloseAsyncCs = "null";
         if (!string.IsNullOrWhiteSpace(onCloseRaw))
         {
-            var (lambda, ok) = compiler.CompileAction(onCloseRaw!, activeScope, el.Line);
-            if (ok && lambda is not null) onCloseCs = lambda;
+            var (lambda, isAsync, ok) = compiler.CompileAction(onCloseRaw!, activeScope, el.Line);
+            if (ok && lambda is not null)
+            {
+                if (isAsync) onCloseAsyncCs = lambda;
+                else onCloseCs = lambda;
+            }
         }
+
+        string disabledCs = "false";
+        var disabledProp = GetProp(el, "disabled");
+        if (disabledProp is not null)
+        {
+            if (disabledProp.Kind == JKind.Bool)
+            {
+                disabledCs = disabledProp.BoolVal ? "true" : "false";
+            }
+            else if (disabledProp.Kind == JKind.String && !string.IsNullOrWhiteSpace(disabledProp.Str))
+            {
+                var d = disabledProp.Str!.Trim();
+                if (d.StartsWith("{{", StringComparison.Ordinal) && d.EndsWith("}}", StringComparison.Ordinal))
+                    d = d.Substring(2, d.Length - 4).Trim();
+                disabledCs = compiler.CompileBoolExpression(d, activeScope, disabledProp.Line);
+            }
+        }
+
+        var errorTextRaw = GetProp(el, "errortext")?.Str;
+        var errorTextCs = errorTextRaw is not null ? compiler.CompileInterpolation(errorTextRaw, activeScope, el.Line) : "null";
+        var validationCs = EmitValidationRules(el);
 
         var minVal = GetProp(el, "min")?.Num ?? 0;
         var maxVal = GetProp(el, "max")?.Num ?? 100;
@@ -467,6 +502,12 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    Columns = {colsVal},");
         if (optionsCs is not null) sb.AppendLine($"{pad}    Options = {optionsCs},");
         if (bindRaw is not null) sb.AppendLine($"{pad}    Bind = {Quote(bindRaw)},");
+        if (onClickRaw is not null) sb.AppendLine($"{pad}    OnClick = {Quote(onClickRaw)},");
+        if (onSubmitRaw is not null) sb.AppendLine($"{pad}    OnSubmit = {Quote(onSubmitRaw)},");
+        if (onCloseRaw is not null) sb.AppendLine($"{pad}    OnClose = {Quote(onCloseRaw)},");
+        sb.AppendLine($"{pad}    IsDisabled = {disabledCs},");
+        sb.AppendLine($"{pad}    ExplicitErrorText = string.IsNullOrWhiteSpace({errorTextCs}) ? null : {errorTextCs},");
+        if (validationCs is not null) sb.AppendLine($"{pad}    Validation = {validationCs},");
         sb.AppendLine($"{pad}    IsChecked = {isCheckedCs},");
         sb.AppendLine($"{pad}    ToggleProgress = ({isCheckedCs}) ? 1f : 0f,");
         sb.AppendLine($"{pad}    NumericValue = {numValCs},");
@@ -474,8 +515,11 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    Max = {FmtFloat(maxVal)},");
         sb.AppendLine($"{pad}    Step = {FmtFloat(stepVal)},");
         sb.AppendLine($"{pad}    CompiledOnClick = {onClickCs},");
+        sb.AppendLine($"{pad}    CompiledOnClickAsync = {onClickAsyncCs},");
         sb.AppendLine($"{pad}    CompiledOnSubmit = {onSubmitCs},");
+        sb.AppendLine($"{pad}    CompiledOnSubmitAsync = {onSubmitAsyncCs},");
         sb.AppendLine($"{pad}    CompiledOnClose = {onCloseCs},");
+        sb.AppendLine($"{pad}    CompiledOnCloseAsync = {onCloseAsyncCs},");
         sb.AppendLine($"{pad}    CompiledBindSetter = {bindSetterCs},");
         sb.AppendLine($"{pad}    Style = {styleCs},");
         sb.AppendLine($"{pad}    HoverStyle = {hoverCs},");
@@ -597,6 +641,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         OverrideProp("key");
         OverrideProp("onClick");
         OverrideProp("onSubmit");
+        OverrideProp("onClose");
+        OverrideProp("disabled");
+        OverrideProp("errorText");
+        OverrideProp("validation");
         OverrideProp("bind");
         OverrideProp("placeholder");
         OverrideProp("hoverStyle");
@@ -651,7 +699,7 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         }
 
         string? type = null, modelType = null, id = null, classAttr = null, key = null, ifExpr = null, forExpr = null;
-        string? text = null, label = null, placeholder = null, bind = null, src = null, fit = null, onClick = null, onSubmit = null, onClose = null;
+        string? text = null, label = null, placeholder = null, bind = null, src = null, fit = null, onClick = null, onSubmit = null, onClose = null, disabled = null, errorText = null;
         double? min = null, max = null, step = null;
         int? columns = null;
         JVal? optionsVal = null;
@@ -687,6 +735,16 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "onclick": onClick = v.Str; break;
                 case "onsubmit": onSubmit = v.Str; break;
                 case "onclose": onClose = v.Str; break;
+                case "disabled": disabled = AsString(v); break;
+                case "errortext": errorText = v.Str; break;
+                case "validation":
+                case "rules":
+                case "required":
+                case "minlength":
+                case "maxlength":
+                case "pattern":
+                case "validationmessage":
+                    break;
                 case "style": style = v; break;
                 case "hoverstyle": hoverStyle = v; break;
                 case "pressedstyle": pressedStyle = v; break;
@@ -730,6 +788,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         if (onClick is not null) sb.AppendLine($"{inner}OnClick = {Quote(onClick)},");
         if (onSubmit is not null) sb.AppendLine($"{inner}OnSubmit = {Quote(onSubmit)},");
         if (onClose is not null) sb.AppendLine($"{inner}OnClose = {Quote(onClose)},");
+        if (disabled is not null) sb.AppendLine($"{inner}Disabled = {Quote(disabled)},");
+        if (errorText is not null) sb.AppendLine($"{inner}ErrorText = {Quote(errorText)},");
+        var tplValidation = EmitValidationRules(el);
+        if (tplValidation is not null) sb.AppendLine($"{inner}Validation = {tplValidation},");
 
         EmitStylePair(spc, filePath, style, "Style", "DynamicStyle", sb, indent + 4);
         EmitStylePair(spc, filePath, hoverStyle, "HoverStyle", "DynamicHoverStyle", sb, indent + 4);
@@ -967,6 +1029,29 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         "right" => "TextAlign.Right",
         _ => "TextAlign.Left"
     };
+
+    private static string? EmitValidationRules(JVal el)
+    {
+        var valObj = GetProp(el, "validation") ?? GetProp(el, "rules");
+        bool required = (GetProp(el, "required")?.BoolVal ?? false) || (valObj is not null && (GetProp(valObj, "required")?.BoolVal ?? false));
+        int? minLen = GetProp(el, "minlength") is { Kind: JKind.Number } ml1 ? Math.Max(0, (int)Math.Round(ml1.Num))
+            : valObj is not null && GetProp(valObj, "minlength") is { Kind: JKind.Number } ml2 ? Math.Max(0, (int)Math.Round(ml2.Num))
+            : null;
+        int? maxLen = GetProp(el, "maxlength") is { Kind: JKind.Number } xl1 ? Math.Max(1, (int)Math.Round(xl1.Num))
+            : valObj is not null && GetProp(valObj, "maxlength") is { Kind: JKind.Number } xl2 ? Math.Max(1, (int)Math.Round(xl2.Num))
+            : null;
+        string? pattern = GetProp(el, "pattern")?.Str ?? (valObj is not null ? GetProp(valObj, "pattern")?.Str : null);
+        string? message = GetProp(el, "validationmessage")?.Str ?? (valObj is not null ? GetProp(valObj, "message")?.Str : null);
+
+        if (!required && !minLen.HasValue && !maxLen.HasValue && string.IsNullOrEmpty(pattern))
+            return null;
+
+        var minCs = minLen.HasValue ? minLen.Value.ToString(CultureInfo.InvariantCulture) : "null";
+        var maxCs = maxLen.HasValue ? maxLen.Value.ToString(CultureInfo.InvariantCulture) : "null";
+        var patCs = !string.IsNullOrEmpty(pattern) ? Quote(pattern!) : "null";
+        var msgCs = !string.IsNullOrEmpty(message) ? Quote(message!) : "null";
+        return $"new ValidationRules({(required ? "true" : "false")}, {minCs}, {maxCs}, {patCs}, {msgCs})";
+    }
 
     private static string? EmitSelectOptions(JVal? options)
     {

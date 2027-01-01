@@ -147,8 +147,12 @@ public static class ExpressionEvaluator
         return false;
     }
 
-    public static bool InvokeAction(string actionExpr, object? rootState, IReadOnlyDictionary<string, object?>? scope = null)
+    public static bool InvokeAction(string actionExpr, object? rootState, IReadOnlyDictionary<string, object?>? scope = null) =>
+        InvokeActionWithResult(actionExpr, rootState, scope, out _);
+
+    public static bool InvokeActionWithResult(string actionExpr, object? rootState, IReadOnlyDictionary<string, object?>? scope, out object? returnValue)
     {
+        returnValue = null;
         if (rootState is null || string.IsNullOrWhiteSpace(actionExpr))
             return false;
 
@@ -197,7 +201,7 @@ public static class ExpressionEvaluator
 
             if (match)
             {
-                method.Invoke(rootState, converted);
+                returnValue = method.Invoke(rootState, converted);
                 return true;
             }
         }
