@@ -23,8 +23,9 @@ if (args.Length >= 2 && args[0].Equals("--schema", StringComparison.OrdinalIgnor
     var theme = themeFile is not null && File.Exists(themeFile)
         ? UiTheme.LoadFromFile(themeFile)
         : UiTheme.CreateDefault();
+    var styleSheet = StyleSheet.LoadForViewDirectory(dir);
 
-    SchemaExporter.WriteSchemaToFile(outSchemaPath, registry, theme);
+    SchemaExporter.WriteSchemaToFile(outSchemaPath, registry, theme, styleSheet);
     Console.WriteLine($"Wrote schema -> {outSchemaPath}");
     return 0;
 }

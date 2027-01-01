@@ -1,7 +1,7 @@
 {
   "$schema": "./jsonsharp.schema.json",
   "$model": "JsonSharp.Demo.DemoState",
-  // JsonSharp v0.3 Task Dashboard — Design Tokens, Smooth Transitions, Shadows, Toggle, Slider & Zero-Reflection $model Compilation!
+  // JsonSharp v0.3 Task Dashboard — Global Stylesheet Classes (styles.json), Themes, Transitions, Toggle, Slider & Typed $model!
   "type": "Column",
   "style": {
     "width": "100%",
@@ -13,34 +13,26 @@
     "transition": { "background": 200 }
   },
   "children": [
-    // Header with Light/Dark Toggle + Clear Done button
+    // Header
     {
       "type": "Row",
+      "class": "card",
       "style": {
         "align": "center",
         "justify": "space-between",
         "padding": [14, 20],
-        "background": "@surface",
-        "borderRadius": "{{cardRadius}}",
-        "borderColor": "@border",
-        "borderWidth": 1,
-        "shadow": "0 4 16 @shadow",
-        "transition": { "background": 200 }
+        "borderRadius": "{{cardRadius}}"
       },
       "children": [
         {
           "type": "Column",
           "style": { "gap": 3 },
           "children": [
+            { "type": "Text", "class": "title", "text": "JsonSharp Tasks" },
             {
               "type": "Text",
-              "text": "JsonSharp Tasks",
-              "style": { "fontSize": 22, "fontWeight": "bold", "color": "@purple" }
-            },
-            {
-              "type": "Text",
-              "text": ".NET 11 + SkiaSharp + Silk.NET  •  v0.3 Themes, Transitions, Toggle/Slider & Typed $model",
-              "style": { "fontSize": 12, "color": "@muted" }
+              "class": "subtitle",
+              "text": ".NET 11 + SkiaSharp + Silk.NET  •  Global Classes, Themes, Transitions & Typed $model"
             }
           ]
         },
@@ -63,20 +55,10 @@
             },
             {
               "type": "Button",
+              "class": "btn-danger",
               "if": "completedCount > 0",
               "label": "Clear Done ({{completedCount}})",
-              "onClick": "ClearCompleted",
-              "style": {
-                "background": "@surfaceAlt",
-                "color": "@danger",
-                "padding": [8, 14],
-                "borderRadius": 8,
-                "fontSize": 13,
-                "fontWeight": "medium",
-                "transition": { "background": 140 }
-              },
-              "hoverStyle": { "background": "@surfaceHover" },
-              "pressedStyle": { "background": "@surfacePressed" }
+              "onClick": "ClearCompleted"
             }
           ]
         }
@@ -88,18 +70,8 @@
       "type": "Row",
       "style": { "gap": 12, "align": "stretch" },
       "children": [
-        {
-          "type": "StatCard",
-          "title": "Total Tasks",
-          "value": "{{totalCount}}",
-          "accent": "@accent"
-        },
-        {
-          "type": "StatCard",
-          "title": "Remaining",
-          "value": "{{activeCount}}",
-          "accent": "@warning"
-        },
+        { "type": "StatCard", "title": "Total Tasks", "value": "{{totalCount}}", "accent": "@accent" },
+        { "type": "StatCard", "title": "Remaining", "value": "{{activeCount}}", "accent": "@warning" },
         {
           "type": "StatCard",
           "title": "Completed",
@@ -142,39 +114,17 @@
         {
           "type": "TextInput",
           "id": "new-task-input",
+          "class": "input",
           "bind": "newTaskText",
           "placeholder": "Type a new task and press Enter...",
           "onSubmit": "AddTask",
-          "style": {
-            "flex": 1,
-            "background": "@surface",
-            "color": "@text",
-            "borderColor": "@border",
-            "borderWidth": 1,
-            "fontSize": 15,
-            "padding": [12, 16],
-            "borderRadius": 10
-          },
-          "focusStyle": {
-            "borderColor": "@accent",
-            "borderWidth": 2
-          }
+          "style": { "flex": 1 }
         },
         {
           "type": "Button",
+          "class": "btn-primary",
           "label": "+ Add Task",
-          "onClick": "AddTask",
-          "style": {
-            "background": "@accent",
-            "color": "@accentText",
-            "fontWeight": "bold",
-            "fontSize": 14,
-            "padding": [12, 20],
-            "borderRadius": 10,
-            "transition": { "background": 140 }
-          },
-          "hoverStyle": { "background": "@accentHover" },
-          "pressedStyle": { "background": "@accentPressed" }
+          "onClick": "AddTask"
         }
       ]
     },
@@ -188,35 +138,16 @@
           "type": "Row",
           "style": { "gap": 8 },
           "children": [
-            {
-              "type": "FilterTab",
-              "label": "All ({{totalCount}})",
-              "active": "{{filter == 'all'}}",
-              "onClick": "SetFilter('all')"
-            },
-            {
-              "type": "FilterTab",
-              "label": "Active ({{activeCount}})",
-              "active": "{{filter == 'active'}}",
-              "onClick": "SetFilter('active')"
-            },
-            {
-              "type": "FilterTab",
-              "label": "Done ({{completedCount}})",
-              "active": "{{filter == 'done'}}",
-              "onClick": "SetFilter('done')"
-            }
+            { "type": "FilterTab", "label": "All ({{totalCount}})", "active": "{{filter == 'all'}}", "onClick": "SetFilter('all')" },
+            { "type": "FilterTab", "label": "Active ({{activeCount}})", "active": "{{filter == 'active'}}", "onClick": "SetFilter('active')" },
+            { "type": "FilterTab", "label": "Done ({{completedCount}})", "active": "{{filter == 'done'}}", "onClick": "SetFilter('done')" }
           ]
         },
         {
           "type": "Row",
           "style": { "gap": 10, "align": "center" },
           "children": [
-            {
-              "type": "Text",
-              "text": "Radius: {{cardRadius}}px",
-              "style": { "fontSize": 12, "color": "@muted" }
-            },
+            { "type": "Text", "class": "subtitle", "text": "Radius: {{cardRadius}}px" },
             {
               "type": "Slider",
               "id": "radius-slider",
@@ -239,16 +170,12 @@
     {
       "type": "ScrollView",
       "id": "task-scroll",
+      "class": "card",
       "style": {
         "flex": 1,
         "padding": 14,
         "gap": 8,
-        "background": "@surface",
-        "borderRadius": "{{cardRadius}}",
-        "borderColor": "@border",
-        "borderWidth": 1,
-        "shadow": "0 4 16 @shadow",
-        "transition": { "background": 200 }
+        "borderRadius": "{{cardRadius}}"
       },
       "children": [
         {
@@ -259,36 +186,24 @@
         },
         {
           "type": "Row",
+          "class": "task-row",
           "for": "task in visibleTasks",
           "key": "{{task.id}}",
           "style": {
-            "padding": [12, 14],
-            "gap": 12,
-            "background": "@bg",
-            "borderRadius": 10,
             "borderColor": "{{task.done ? '@borderDone' : '@border'}}",
-            "borderWidth": 1,
-            "align": "center",
-            "opacity": "{{task.done ? 0.72 : 1}}",
-            "transition": { "opacity": 180, "background": 180 }
+            "opacity": "{{task.done ? 0.72 : 1}}"
           },
           "children": [
             {
               "type": "Button",
+              "class": "btn-icon",
               "label": "{{task.done ? '✓' : ' '}}",
               "onClick": "ToggleTask(task.id)",
               "style": {
-                "width": 28,
-                "height": 28,
-                "padding": 0,
-                "borderRadius": 7,
                 "fontSize": 14,
-                "fontWeight": "bold",
                 "background": "{{task.done ? '@success' : '@surfaceAlt'}}",
-                "color": "{{task.done ? '@accentText' : '@text'}}",
-                "transition": { "background": 150 }
-              },
-              "hoverStyle": { "background": "@surfaceHover" }
+                "color": "{{task.done ? '@accentText' : '@text'}}"
+              }
             },
             {
               "type": "Text",
@@ -301,11 +216,7 @@
             },
             {
               "type": "Box",
-              "style": {
-                "padding": [4, 10],
-                "background": "@surfaceAlt",
-                "borderRadius": 6
-              },
+              "class": "tag-pill",
               "children": [
                 {
                   "type": "Text",
@@ -316,20 +227,10 @@
             },
             {
               "type": "Button",
+              "class": "btn-icon btn-danger",
               "label": "×",
               "onClick": "DeleteTask(task.id)",
-              "style": {
-                "width": 28,
-                "height": 28,
-                "padding": 0,
-                "background": "@surfaceAlt",
-                "color": "@danger",
-                "fontSize": 16,
-                "fontWeight": "bold",
-                "borderRadius": 7,
-                "transition": { "background": 140 }
-              },
-              "hoverStyle": { "background": "@surfaceHover" }
+              "style": { "fontSize": 16 }
             }
           ]
         }

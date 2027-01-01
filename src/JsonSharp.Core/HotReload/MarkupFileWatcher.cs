@@ -1,33 +1,48 @@
 using JsonSharp.Core.Markup;
+using JsonSharp.Core.Styling;
 
 namespace JsonSharp.Core.HotReload;
+
+public sealed record HotReloadSnapshot(
+    ElementTemplate MainTemplate,
+    Dictionary<string, ElementTemplate> Components,
+    StyleSheet StyleSheet,
+    UiTheme? Theme);
 
 public sealed class MarkupFileWatcher : IDisposable
 {
     private readonly string _mainFilePath;
+    private readonly string _viewDir;
     private readonly string? _componentsDir;
+    private readonly string? _stylesDir;
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly object _gate = new();
     private Timer? _debounceTimer;
     private bool _disposed;
 
-    public event Action<ElementTemplate, Dictionary<string, ElementTemplate>>? Reloaded;
+    public event Action<HotReloadSnapshot>? Reloaded;
     public event Action<string>? ReloadFailed;
 
     public MarkupFileWatcher(string filePath, string? componentsDirectory = null)
     {
         _mainFilePath = Path.GetFullPath(filePath);
+        _viewDir = Path.GetDirectoryName(_mainFilePath)
+            ?? throw new ArgumentException($"Cannot determine directory for '{filePath}'.", nameof(filePath));
+
         _componentsDir = !string.IsNullOrWhiteSpace(componentsDirectory) && Directory.Exists(componentsDirectory)
             ? Path.GetFullPath(componentsDirectory)
             : null;
 
-        var dir = Path.GetDirectoryName(_mainFilePath)
-            ?? throw new ArgumentException($"Cannot determine directory for '{filePath}'.", nameof(filePath));
-        var fileName = Path.GetFileName(_mainFilePath);
+        var stylesDir = Path.Combine(_viewDir, "Styles");
+        _stylesDir = Directory.Exists(stylesDir) ? stylesDir : null;
 
-        AddWatcher(dir, fileName);
+        AddWatcher(_viewDir, Path.GetFileName(_mainFilePath));
+        AddWatcher(_viewDir, "styles.json");
+        AddWatcher(_viewDir, "theme.json");
         if (_componentsDir is not null)
             AddWatcher(_componentsDir, "*.jui.json");
+        if (_stylesDir is not null)
+            AddWatcher(_stylesDir, "*.styles.json");
     }
 
     private void AddWatcher(string dir, string filter)
@@ -84,7 +99,35 @@ public sealed class MarkupFileWatcher : IDisposable
                     }
                 }
 
-                Reloaded?.Invoke(parsedMain, components);
+                var sheet = new StyleSheet();
+                var globalStyles = Path.Combine(_viewDir, "styles.json");
+                if (File.Exists(globalStyles))
+                {
+                    var sText = ReadAllTextShared(globalStyles);
+                    if (!string.IsNullOrWhiteSpace(sText))
+                        sheet.LoadFromJson(sText);
+                }
+                if (_stylesDir is not null && Directory.Exists(_stylesDir))
+                {
+                    foreach (var sf in Directory.EnumerateFiles(_stylesDir, "*.styles.json", SearchOption.TopDirectoryOnly)
+                                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+                    {
+                        var sText = ReadAllTextShared(sf);
+                        if (!string.IsNullOrWhiteSpace(sText))
+                            sheet.LoadFromJson(sText);
+                    }
+                }
+
+                UiTheme? theme = null;
+                var themeFile = Path.Combine(_viewDir, "theme.json");
+                if (File.Exists(themeFile))
+                {
+                    var tText = ReadAllTextShared(themeFile);
+                    if (!string.IsNullOrWhiteSpace(tText))
+                        theme = UiTheme.LoadFromJson(tText);
+                }
+
+                Reloaded?.Invoke(new HotReloadSnapshot(parsedMain, components, sheet, theme));
                 return;
             }
             catch (IOException) when (attempt < 3)

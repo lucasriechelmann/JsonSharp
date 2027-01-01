@@ -92,6 +92,7 @@ public sealed class PreviewEngine : IDisposable
             LoadSiblingComponents(request.FilePath, registry, loadedComponents);
 
             var theme = LoadSiblingTheme(request.FilePath, request.ThemePalette);
+            var styleSheet = LoadSiblingStyleSheet(request.FilePath);
 
             // Resolve mock state: explicit request JSON > sibling *.preview.json > empty dict
             if (string.IsNullOrWhiteSpace(resolvedMockJson))
@@ -103,7 +104,7 @@ public sealed class PreviewEngine : IDisposable
 
             var template = JsonMarkupParser.Parse(request.Markup);
             var reconciler = new TreeReconciler(registry);
-            var reconciled = reconciler.Reconcile(template, state, previousRoot: null, theme);
+            var reconciled = reconciler.Reconcile(template, state, previousRoot: null, theme, styleSheet);
 
             var layout = new LayoutEngine(_textMeasurer);
             layout.ComputeLayout(reconciled.Root, new Size(width, height));
@@ -162,6 +163,26 @@ public sealed class PreviewEngine : IDisposable
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 95);
         return Convert.ToBase64String(data.ToArray());
+    }
+
+    private static StyleSheet LoadSiblingStyleSheet(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return StyleSheet.Empty;
+
+        var dir = Path.GetDirectoryName(Path.GetFullPath(filePath));
+        while (!string.IsNullOrEmpty(dir))
+        {
+            var hasStyles = File.Exists(Path.Combine(dir, "styles.json")) || Directory.Exists(Path.Combine(dir, "Styles"));
+            if (hasStyles)
+                return StyleSheet.LoadForViewDirectory(dir);
+            var parent = Path.GetDirectoryName(dir);
+            if (parent == dir || Path.GetFileName(dir).Equals("Views", StringComparison.OrdinalIgnoreCase))
+                break;
+            dir = parent;
+        }
+
+        return StyleSheet.Empty;
     }
 
     private static UiTheme LoadSiblingTheme(string? filePath, string? palette)

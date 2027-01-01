@@ -193,9 +193,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         int counter = 0;
 
         sb.AppendLine();
-        sb.AppendLine($"    public static UiNode BuildTyped({fullModelName} model, UiTheme? theme = null)");
+        sb.AppendLine($"    public static UiNode BuildTyped({fullModelName} model, UiTheme? theme = null, StyleSheet? styleSheet = null)");
         sb.AppendLine("    {");
         sb.AppendLine("        theme ??= UiTheme.CreateDefault();");
+        sb.AppendLine("        styleSheet ??= StyleSheet.Empty;");
         sb.AppendLine("        var __roots = new List<UiNode>();");
 
         var scope = new Dictionary<string, ScopedVar>(StringComparer.OrdinalIgnoreCase);
@@ -205,7 +206,7 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine("    public static CompiledViewBuilder CreateCompiledBuilder() =>");
-        sb.AppendLine($"        (state, _, theme) => BuildTyped(({fullModelName})state!, theme);");
+        sb.AppendLine($"        (state, _, theme, styles) => BuildTyped(({fullModelName})state!, theme, styles);");
     }
 
     private static void EmitTypedElement(
@@ -306,7 +307,7 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 foreach (var (pk, pv) in el.Props)
                 {
                     var pl = pk.ToLowerInvariant();
-                    if (pl is "$schema" or "$model" or "$comment" or "type" or "id" or "key" or "if" or "for"
+                    if (pl is "$schema" or "$model" or "$comment" or "type" or "id" or "class" or "classname" or "key" or "if" or "for"
                         or "style" or "hoverstyle" or "pressedstyle" or "focusstyle" or "children" or "onclick" or "onsubmit" or "bind")
                         continue;
 
@@ -347,6 +348,15 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 ? $"$\"{{{defaultNodeIdCs}}}:{{{keyCs}}}\""
                 : defaultNodeIdCs;
 
+        var classRaw = ReadClassString(GetProp(el, "class") ?? GetProp(el, "classname"));
+        string? classVar = null;
+        if (!string.IsNullOrWhiteSpace(classRaw))
+        {
+            classVar = $"__cls_{counter++}";
+            var clsCs = compiler.CompileInterpolation(classRaw!, activeScope, el.Line);
+            sb.AppendLine($"{pad}var {classVar} = {clsCs};");
+        }
+
         var styleCs = EmitTypedStyle(spc, filePath, GetProp(el, "style"), compiler, activeScope, sb, indent, ref counter);
         var hoverCs = GetProp(el, "hoverstyle") is not null
             ? EmitTypedStyle(spc, filePath, GetProp(el, "hoverstyle"), compiler, activeScope, sb, indent, ref counter)
@@ -357,6 +367,14 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var focusCs = GetProp(el, "focusstyle") is not null
             ? EmitTypedStyle(spc, filePath, GetProp(el, "focusstyle"), compiler, activeScope, sb, indent, ref counter)
             : "null";
+
+        if (classVar is not null)
+        {
+            styleCs = $"styleSheet.EvaluateBaseStyle({classVar}, {styleCs}, theme)";
+            hoverCs = $"styleSheet.EvaluateStateStyle({classVar}, \"hover\", {hoverCs}, theme)";
+            pressedCs = $"styleSheet.EvaluateStateStyle({classVar}, \"pressed\", {pressedCs}, theme)";
+            focusCs = $"styleSheet.EvaluateStateStyle({classVar}, \"focus\", {focusCs}, theme)";
+        }
 
         var bindRaw = GetProp(el, "bind")?.Str;
         var textRaw = AsString(GetProp(el, "text"));
@@ -552,6 +570,15 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         OverrideProp("pressedStyle");
         OverrideProp("focusStyle");
 
+        var baseCls = ReadClassString(GetProp(compTemplate, "class") ?? GetProp(compTemplate, "classname"));
+        var instCls = ReadClassString(GetProp(instance, "class") ?? GetProp(instance, "classname"));
+        if (!string.IsNullOrWhiteSpace(instCls))
+        {
+            var combined = string.IsNullOrWhiteSpace(baseCls) ? instCls! : $"{baseCls} {instCls}";
+            props.RemoveAll(p => p.Key.Equals("class", StringComparison.OrdinalIgnoreCase) || p.Key.Equals("classname", StringComparison.OrdinalIgnoreCase));
+            props.Add(("class", new JVal(JKind.String, instance.Line, str: combined)));
+        }
+
         // Merge style objects
         var instStyle = GetProp(instance, "style");
         if (instStyle?.Kind == JKind.Object && instStyle.Props is not null)
@@ -590,7 +617,7 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
             return;
         }
 
-        string? type = null, modelType = null, id = null, key = null, ifExpr = null, forExpr = null;
+        string? type = null, modelType = null, id = null, classAttr = null, key = null, ifExpr = null, forExpr = null;
         string? text = null, label = null, placeholder = null, bind = null, onClick = null, onSubmit = null;
         double? min = null, max = null, step = null;
         JVal? style = null, hoverStyle = null, pressedStyle = null, focusStyle = null, children = null;
@@ -606,6 +633,8 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "$model": modelType = v.Str; break;
                 case "type": type = v.Str; break;
                 case "id": id = v.Str; break;
+                case "class":
+                case "classname": classAttr = ReadClassString(v); break;
                 case "key": key = AsString(v); break;
                 case "if": ifExpr = v.Str; break;
                 case "for": forExpr = v.Str; break;
@@ -639,6 +668,7 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{inner}Type = {Quote(type!)},");
         if (modelType is not null) sb.AppendLine($"{inner}ModelType = {Quote(modelType)},");
         if (id is not null) sb.AppendLine($"{inner}Id = {Quote(id)},");
+        if (classAttr is not null) sb.AppendLine($"{inner}Class = {Quote(classAttr)},");
         if (key is not null) sb.AppendLine($"{inner}Key = {Quote(key)},");
         if (ifExpr is not null) sb.AppendLine($"{inner}If = {Quote(ifExpr)},");
         if (forExpr is not null) sb.AppendLine($"{inner}For = {Quote(forExpr)},");
@@ -885,6 +915,15 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         "right" => "TextAlign.Right",
         _ => "TextAlign.Left"
     };
+
+    private static string? ReadClassString(JVal? v)
+    {
+        if (v is null) return null;
+        if (v.Kind == JKind.String) return v.Str;
+        if (v.Kind == JKind.Array && v.Items is not null)
+            return string.Join(" ", v.Items.Select(i => i.Str).Where(s => !string.IsNullOrWhiteSpace(s)));
+        return null;
+    }
 
     private static string? AsString(JVal? v) => v?.Kind switch
     {

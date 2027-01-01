@@ -39,6 +39,21 @@
           "type": "string",
           "description": "Optional stable element identifier."
         },
+        "class": {
+          "description": "Global stylesheet class name(s) from styles.json (space-separated string, array, or {{expr}}).",
+          "oneOf": [
+            {
+              "type": "string",
+              "examples": []
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
         "key": {
           "type": "string",
           "description": "Stable key expression for keyed diffing inside \u0027for\u0027 loops."

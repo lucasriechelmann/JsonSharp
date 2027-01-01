@@ -110,7 +110,7 @@ public sealed class V03FeaturesTests
     public void UiSession_FromCompiled_ExecutesZeroReflectionDelegates()
     {
         var vm = new V03Vm();
-        CompiledViewBuilder compiled = (state, _, _) =>
+        CompiledViewBuilder compiled = (state, _, _, _) =>
         {
             var m = (V03Vm)state!;
             return new UiNode

@@ -233,10 +233,14 @@ class VisualizerPanelManager {
     const changedPath = doc.uri.fsPath;
     const currentPath = this.currentDocUri.fsPath;
 
-    // Live-update when editing the active .jui.json OR any sibling component / preview.json
+    // Live-update when editing the active .jui.json OR sibling components / styles.json / theme.json / preview.json
+    const lower = changedPath.toLowerCase();
     if (changedPath === currentPath ||
-        changedPath.toLowerCase().endsWith('.jui.json') ||
-        changedPath.toLowerCase().endsWith('.preview.json')) {
+        lower.endsWith('.jui.json') ||
+        lower.endsWith('.preview.json') ||
+        lower.endsWith('styles.json') ||
+        lower.endsWith('.styles.json') ||
+        lower.endsWith('theme.json')) {
       this.scheduleRender(110);
     }
   }

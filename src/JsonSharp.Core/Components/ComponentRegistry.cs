@@ -94,6 +94,7 @@ public sealed class ComponentRegistry
             expanded = projected with
             {
                 Id = instance.Id ?? projected.Id,
+                Class = CombineClasses(projected.Class, instance.Class),
                 Key = instance.Key ?? projected.Key,
                 Style = projected.Style.Merge(instance.Style),
                 DynamicStyle = mergedDynamic,
@@ -159,6 +160,13 @@ public sealed class ComponentRegistry
         foreach (var kv in overlayDyn)
             merged[kv.Key] = kv.Value;
         return merged;
+    }
+
+    private static string? CombineClasses(string? a, string? b)
+    {
+        if (string.IsNullOrWhiteSpace(a)) return b;
+        if (string.IsNullOrWhiteSpace(b)) return a;
+        return $"{a} {b}";
     }
 
     public bool IsKnownType(string type) => _descriptors.ContainsKey(type);

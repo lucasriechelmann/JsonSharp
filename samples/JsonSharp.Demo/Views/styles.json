@@ -1,0 +1,129 @@
+{
+  // Global JsonSharp Style Classes (supports "extends" inheritance, @theme tokens, and hover/pressed/focus states)
+
+  "card": {
+    "style": {
+      "background": "@surface",
+      "borderColor": "@border",
+      "borderWidth": 1,
+      "shadow": "0 4 16 @shadow",
+      "transition": { "background": 200 }
+    }
+  },
+
+  "btn": {
+    "style": {
+      "background": "@surfaceAlt",
+      "color": "@text",
+      "padding": [8, 14],
+      "borderRadius": 8,
+      "fontSize": 13,
+      "fontWeight": "medium",
+      "transition": { "background": 140, "color": 140 }
+    },
+    "hoverStyle": { "background": "@surfaceHover" },
+    "pressedStyle": { "background": "@surfacePressed" }
+  },
+
+  "btn-primary": {
+    "extends": "btn",
+    "style": {
+      "background": "@accent",
+      "color": "@accentText",
+      "fontWeight": "bold",
+      "fontSize": 14,
+      "padding": [12, 20],
+      "borderRadius": 10
+    },
+    "hoverStyle": { "background": "@accentHover" },
+    "pressedStyle": { "background": "@accentPressed" }
+  },
+
+  "btn-danger": {
+    "extends": "btn",
+    "style": {
+      "color": "@danger"
+    }
+  },
+
+  "btn-icon": {
+    "extends": "btn",
+    "style": {
+      "width": 28,
+      "height": 28,
+      "padding": 0,
+      "borderRadius": 7,
+      "fontWeight": "bold"
+    }
+  },
+
+  "btn-tab": {
+    "extends": "btn",
+    "style": {
+      "padding": [7, 16],
+      "fontWeight": "normal"
+    }
+  },
+
+  "btn-tab-active": {
+    "extends": "btn-tab",
+    "style": {
+      "background": "@accent",
+      "color": "@accentText",
+      "fontWeight": "bold"
+    },
+    "hoverStyle": { "background": "@accentHover" }
+  },
+
+  "input": {
+    "style": {
+      "background": "@surface",
+      "color": "@text",
+      "borderColor": "@border",
+      "borderWidth": 1,
+      "fontSize": 15,
+      "padding": [12, 16],
+      "borderRadius": 10
+    },
+    "focusStyle": {
+      "borderColor": "@accent",
+      "borderWidth": 2
+    }
+  },
+
+  "task-row": {
+    "style": {
+      "padding": [12, 14],
+      "gap": 12,
+      "background": "@bg",
+      "borderRadius": 10,
+      "borderWidth": 1,
+      "align": "center",
+      "transition": { "opacity": 180, "background": 180 }
+    }
+  },
+
+  // Flat shorthand utility classes (no wrapper "style" object required!)
+  "tag-pill": {
+    "padding": [4, 10],
+    "background": "@surfaceAlt",
+    "borderRadius": 6
+  },
+
+  "title": {
+    "fontSize": 22,
+    "fontWeight": "bold",
+    "color": "@purple"
+  },
+
+  "subtitle": {
+    "fontSize": 12,
+    "color": "@muted"
+  },
+
+  "muted-label": {
+    "fontSize": 12,
+    "color": "@muted",
+    "fontWeight": "medium"
+  }
+}

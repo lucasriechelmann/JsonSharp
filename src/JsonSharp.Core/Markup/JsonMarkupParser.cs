@@ -48,6 +48,7 @@ public static class JsonMarkupParser
         string? type = null;
         string? modelType = null;
         string? id = null;
+        string? classAttr = null;
         string? key = null;
         string? ifExpr = null;
         string? forExpr = null;
@@ -87,6 +88,10 @@ public static class JsonMarkupParser
                     break;
                 case "id":
                     id = ExpectString(prop.Value, propPath);
+                    break;
+                case "class":
+                case "classname":
+                    classAttr = ParseClassAttribute(prop.Value, propPath);
                     break;
                 case "key":
                     key = ExpectStringOrNumber(prop.Value, propPath);
@@ -164,6 +169,7 @@ public static class JsonMarkupParser
             Type = type,
             ModelType = modelType,
             Id = id,
+            Class = classAttr,
             Key = key,
             If = ifExpr,
             For = forExpr,
@@ -284,9 +290,25 @@ public static class JsonMarkupParser
         }
     }
 
+    private static string ParseClassAttribute(JsonElement el, string path)
+    {
+        if (el.ValueKind == JsonValueKind.String)
+            return el.GetString() ?? string.Empty;
+
+        if (el.ValueKind == JsonValueKind.Array)
+        {
+            var names = new List<string>();
+            foreach (var item in el.EnumerateArray())
+                names.Add(ExpectString(item, path));
+            return string.Join(' ', names);
+        }
+
+        throw new MarkupParseException($"Expected string or string[] for 'class' at '{path}'.", path);
+    }
+
     private static UiStyle ParseStyle(JsonElement el, string path) => ParseStyleWithDynamic(el, path).StaticStyle;
 
-    private static (UiStyle StaticStyle, Dictionary<string, string>? Dynamic) ParseStyleWithDynamic(JsonElement el, string path)
+    internal static (UiStyle StaticStyle, Dictionary<string, string>? Dynamic) ParseStyleWithDynamic(JsonElement el, string path)
     {
         if (el.ValueKind != JsonValueKind.Object)
             throw new MarkupParseException($"Expected object for style at '{path}'.", path);

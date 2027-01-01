@@ -2,7 +2,7 @@
   "name": "vscode-jsonsharp",
   "displayName": "JsonSharp Live Visualizer & IntelliSense",
   "description": "Pixel-accurate live SkiaSharp preview, layout inspector, C# $model & @theme IntelliSense, inline color swatches, and widget snippets for JsonSharp (.jui.json) UI markup.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "jsonsharp",
   "engines": {
     "vscode": "^1.85.0"
@@ -24,7 +24,9 @@
         "id": "jsonc",
         "filenamePatterns": [
           "*.jui.json",
-          "*.preview.json"
+          "*.preview.json",
+          "*.styles.json",
+          "styles.json"
         ]
       }
     ],

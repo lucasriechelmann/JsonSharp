@@ -1,23 +1,19 @@
 {
   "$schema": "../jsonsharp.schema.json",
-  // Reusable StatCard component using @theme tokens, drop shadow & Slot projection
+  // Reusable StatCard using global "card" & "muted-label" classes from styles.json
   "type": "Column",
+  "class": "card",
   "style": {
     "flex": 1,
     "padding": [12, 16],
     "gap": 4,
-    "background": "@surface",
-    "borderRadius": "{{cardRadius}}",
-    "borderColor": "@border",
-    "borderWidth": 1,
-    "shadow": "0 4 14 @shadow",
-    "transition": { "background": 180 }
+    "borderRadius": "{{cardRadius}}"
   },
   "children": [
     {
       "type": "Text",
-      "text": "{{title}}",
-      "style": { "fontSize": 12, "color": "@muted", "fontWeight": "medium" }
+      "class": "muted-label",
+      "text": "{{title}}"
     },
     {
       "type": "Text",

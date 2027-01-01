@@ -8,8 +8,10 @@ var viewPath = File.Exists(devViewPath)
     ? devViewPath
     : Path.Combine(AppContext.BaseDirectory, "Views", "app.jui.json");
 
-var themePath = Path.Combine(Path.GetDirectoryName(viewPath)!, "theme.json");
+var viewDir = Path.GetDirectoryName(viewPath)!;
+var themePath = Path.Combine(viewDir, "theme.json");
 var theme = File.Exists(themePath) ? UiTheme.LoadFromFile(themePath) : UiTheme.CreateDefault();
+var styleSheet = StyleSheet.LoadForViewDirectory(viewDir);
 
 var state = new DemoState();
 
@@ -19,8 +21,9 @@ using var session = args.Contains("--compiled", StringComparer.OrdinalIgnoreCase
         GeneratedViews.AppView.CreateCompiledBuilder(),
         state,
         GeneratedViews.GeneratedComponentRegistrar.RegisterAll(),
-        theme)
-    : UiSession.FromFile(viewPath, state, enableHotReload: true, writeJsonSchema: true, theme: theme);
+        theme,
+        styleSheet: styleSheet)
+    : UiSession.FromFile(viewPath, state, enableHotReload: true, writeJsonSchema: true, theme: theme, styleSheet: styleSheet);
 
 using var app = new SkiaApp(session, new SkiaWindowOptions
 {

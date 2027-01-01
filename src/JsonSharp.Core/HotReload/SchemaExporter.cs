@@ -7,7 +7,7 @@ namespace JsonSharp.Core.HotReload;
 
 public static class SchemaExporter
 {
-    public static string GenerateJsonSchema(ComponentRegistry? registry = null, UiTheme? theme = null)
+    public static string GenerateJsonSchema(ComponentRegistry? registry = null, UiTheme? theme = null, StyleSheet? styleSheet = null)
     {
         registry ??= new ComponentRegistry();
         theme ??= UiTheme.CreateDefault();
@@ -19,6 +19,13 @@ public static class SchemaExporter
         var tokenSuggestions = new JsonArray();
         foreach (var tokenName in theme.GetTokenNames())
             tokenSuggestions.Add("@" + tokenName);
+
+        var classSuggestions = new JsonArray();
+        if (styleSheet is not null)
+        {
+            foreach (var cn in styleSheet.ClassNames.OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
+                classSuggestions.Add(cn);
+        }
 
         var lengthSchema = new JsonObject
         {
@@ -133,6 +140,15 @@ public static class SchemaExporter
                     ["description"] = "Built-in or custom component type name."
                 },
                 ["id"] = new JsonObject { ["type"] = "string", ["description"] = "Optional stable element identifier." },
+                ["class"] = new JsonObject
+                {
+                    ["description"] = "Global stylesheet class name(s) from styles.json (space-separated string, array, or {{expr}}).",
+                    ["oneOf"] = new JsonArray
+                    {
+                        new JsonObject { ["type"] = "string", ["examples"] = classSuggestions },
+                        new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } }
+                    }
+                },
                 ["key"] = new JsonObject { ["type"] = "string", ["description"] = "Stable key expression for keyed diffing inside 'for' loops." },
                 ["if"] = new JsonObject { ["type"] = "string", ["description"] = "Vue/Angular-style conditional expression (e.g. 'count >= 5')." },
                 ["for"] = new JsonObject { ["type"] = "string", ["description"] = "Loop directive: 'item in items' or '(item, index) in items'." },
@@ -174,11 +190,11 @@ public static class SchemaExporter
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
 
-    public static void WriteSchemaToFile(string path, ComponentRegistry? registry = null, UiTheme? theme = null)
+    public static void WriteSchemaToFile(string path, ComponentRegistry? registry = null, UiTheme? theme = null, StyleSheet? styleSheet = null)
     {
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
-        File.WriteAllText(path, GenerateJsonSchema(registry, theme));
+        File.WriteAllText(path, GenerateJsonSchema(registry, theme, styleSheet));
     }
 }

@@ -8,11 +8,11 @@ using JsonSharp.Core.Styling;
 
 namespace JsonSharp.Core;
 
-public delegate UiNode CompiledViewBuilder(object? state, ComponentRegistry registry, UiTheme theme);
+public delegate UiNode CompiledViewBuilder(object? state, ComponentRegistry registry, UiTheme theme, StyleSheet styleSheet);
 
 /// <summary>
 /// Backend-agnostic runtime session managing template or zero-reflection compiled view loading,
-/// themes, transitions, multi-file hot-reload, reactive state, tree diffing, layout, scrolling, and input.
+/// themes, global stylesheets, transitions, multi-file hot-reload, reactive state, tree diffing, layout, scrolling, and input.
 /// </summary>
 public sealed class UiSession : IDisposable
 {
@@ -34,7 +34,8 @@ public sealed class UiSession : IDisposable
     private string? _lastError;
 
     public object? State { get; }
-    public UiTheme Theme { get; }
+    public UiTheme Theme { get; private set; }
+    public StyleSheet StyleSheet { get; private set; }
     public ComponentRegistry Components => _registry;
     public UiNode? Root => _root;
     public string? LastError => _lastError;
@@ -50,12 +51,14 @@ public sealed class UiSession : IDisposable
         string? watchFilePath = null,
         string? componentsDirectory = null,
         UiTheme? theme = null,
-        CompiledViewBuilder? compiledBuilder = null)
+        CompiledViewBuilder? compiledBuilder = null,
+        StyleSheet? styleSheet = null)
     {
         _template = initialTemplate;
         _compiledBuilder = compiledBuilder;
         State = state;
         Theme = theme ?? UiTheme.CreateDefault();
+        StyleSheet = styleSheet ?? new StyleSheet();
         _registry = registry ?? new ComponentRegistry();
         _reconciler = new TreeReconciler(_registry);
         _layoutEngine = new LayoutEngine(textMeasurer);
@@ -76,7 +79,8 @@ public sealed class UiSession : IDisposable
         object? state = null,
         ComponentRegistry? registry = null,
         UiTheme? theme = null,
-        ITextMeasurer? textMeasurer = null)
+        ITextMeasurer? textMeasurer = null,
+        StyleSheet? styleSheet = null)
     {
         return new UiSession(
             new ElementTemplate { Type = "Box" },
@@ -84,7 +88,8 @@ public sealed class UiSession : IDisposable
             registry,
             textMeasurer,
             theme: theme,
-            compiledBuilder: compiledBuilder);
+            compiledBuilder: compiledBuilder,
+            styleSheet: styleSheet);
     }
 
     public static UiSession FromFile(
@@ -94,7 +99,8 @@ public sealed class UiSession : IDisposable
         bool writeJsonSchema = true,
         ComponentRegistry? registry = null,
         ITextMeasurer? textMeasurer = null,
-        UiTheme? theme = null)
+        UiTheme? theme = null,
+        StyleSheet? styleSheet = null)
     {
         registry ??= new ComponentRegistry();
 
@@ -111,6 +117,8 @@ public sealed class UiSession : IDisposable
         string? initialError = null;
         try
         {
+            styleSheet ??= StyleSheet.LoadForViewDirectory(viewDir);
+
             if (componentsDir is not null && Directory.Exists(componentsDir))
                 registry.LoadComponentsFromDirectory(componentsDir);
 
@@ -119,13 +127,14 @@ public sealed class UiSession : IDisposable
         catch (Exception ex)
         {
             initialError = ex.Message;
+            styleSheet ??= new StyleSheet();
             template = new ElementTemplate { Type = "Box" };
         }
 
         if (writeJsonSchema && !string.IsNullOrEmpty(viewDir))
         {
             var schemaPath = Path.Combine(viewDir, "jsonsharp.schema.json");
-            SchemaExporter.WriteSchemaToFile(schemaPath, registry, theme);
+            SchemaExporter.WriteSchemaToFile(schemaPath, registry, theme, styleSheet);
         }
 
         var session = new UiSession(
@@ -135,7 +144,8 @@ public sealed class UiSession : IDisposable
             textMeasurer,
             enableHotReload ? fullPath : null,
             componentsDir,
-            theme);
+            theme,
+            styleSheet: styleSheet);
 
         if (initialError is not null)
             session._lastError = initialError;
@@ -236,12 +246,12 @@ public sealed class UiSession : IDisposable
                     ReconcileResult result;
                     if (_compiledBuilder is not null)
                     {
-                        var built = _compiledBuilder(State, _registry, Theme);
+                        var built = _compiledBuilder(State, _registry, Theme, StyleSheet);
                         result = TreeReconciler.ReconcileBuiltTree(built, _root);
                     }
                     else
                     {
-                        result = _reconciler.Reconcile(_template, State, _root, Theme);
+                        result = _reconciler.Reconcile(_template, State, _root, Theme, StyleSheet);
                     }
 
                     _root = result.Root;
@@ -497,13 +507,20 @@ public sealed class UiSession : IDisposable
         Invalidated?.Invoke();
     }
 
-    private void OnHotReloaded(ElementTemplate updated, Dictionary<string, ElementTemplate> components)
+    private void OnHotReloaded(HotReloadSnapshot snapshot)
     {
         lock (_sync)
         {
-            foreach (var kv in components)
+            foreach (var kv in snapshot.Components)
                 _registry.RegisterJsonComponent(kv.Key, kv.Value);
-            _template = updated;
+            StyleSheet = snapshot.StyleSheet;
+            if (snapshot.Theme is not null)
+            {
+                var activePalette = Theme.ActivePalette;
+                snapshot.Theme.ActivePalette = activePalette;
+                Theme = snapshot.Theme;
+            }
+            _template = snapshot.MainTemplate;
             _lastError = null;
             _treeDirty = true;
             _layoutDirty = true;

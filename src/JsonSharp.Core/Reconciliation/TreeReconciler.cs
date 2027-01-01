@@ -25,10 +25,15 @@ public sealed class TreeReconciler
         _registry = registry ?? new ComponentRegistry();
     }
 
-    public ReconcileResult Reconcile(ElementTemplate template, object? rootState, UiNode? previousRoot, UiTheme? theme = null)
+    public ReconcileResult Reconcile(
+        ElementTemplate template,
+        object? rootState,
+        UiNode? previousRoot,
+        UiTheme? theme = null,
+        StyleSheet? styleSheet = null)
     {
         var emptyScope = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        var built = BuildNodes(template, rootState, emptyScope, "root", 0, theme);
+        var built = BuildNodes(template, rootState, emptyScope, "root", 0, theme, styleSheet);
         var newRoot = built.Count > 0
             ? built[0]
             : new UiNode { NodeId = "root", Type = "Box" };
@@ -65,7 +70,8 @@ public sealed class TreeReconciler
         IReadOnlyDictionary<string, object?> scope,
         string pathPrefix,
         int siblingIndex,
-        UiTheme? theme)
+        UiTheme? theme,
+        StyleSheet? styleSheet)
     {
         var result = new List<UiNode>();
 
@@ -90,7 +96,7 @@ public sealed class TreeReconciler
                         ? ExpressionEvaluator.Interpolate(template.Key, rootState, itemScope)
                         : idx.ToString();
 
-                    var node = BuildSingleNode(singleTemplate, rootState, itemScope, $"{pathPrefix}[{siblingIndex}]#{itemKey}", itemKey, theme);
+                    var node = BuildSingleNode(singleTemplate, rootState, itemScope, $"{pathPrefix}[{siblingIndex}]#{itemKey}", itemKey, theme, styleSheet);
                     if (node is not null)
                         result.Add(node);
                     idx++;
@@ -99,7 +105,7 @@ public sealed class TreeReconciler
             return result;
         }
 
-        var single = BuildSingleNode(template, rootState, scope, $"{pathPrefix}/{siblingIndex}", template.Key, theme);
+        var single = BuildSingleNode(template, rootState, scope, $"{pathPrefix}/{siblingIndex}", template.Key, theme, styleSheet);
         if (single is not null)
             result.Add(single);
 
@@ -112,7 +118,8 @@ public sealed class TreeReconciler
         IReadOnlyDictionary<string, object?> scope,
         string defaultNodeId,
         string? explicitKey,
-        UiTheme? theme)
+        UiTheme? theme,
+        StyleSheet? styleSheet)
     {
         if (!string.IsNullOrWhiteSpace(template.If) &&
             !ExpressionEvaluator.EvaluateBool(template.If, rootState, scope))
@@ -151,15 +158,35 @@ public sealed class TreeReconciler
                 ? $"{defaultNodeId}:{key}"
                 : defaultNodeId;
 
-        var evaluatedStyle = EvaluateDynamicStyle(template.Style, template.DynamicStyle, rootState, activeScope, theme);
-        var evaluatedHover = template.HoverStyle is not null || template.DynamicHoverStyle is not null
-            ? EvaluateDynamicStyle(template.HoverStyle ?? UiStyle.Empty, template.DynamicHoverStyle, rootState, activeScope, theme)
+        // Cascade: global class layers (with extends inheritance) -> inline element style layers
+        var classLayers = ResolvedStyleLayers.Empty;
+        if (styleSheet is not null && !string.IsNullOrWhiteSpace(template.Class))
+        {
+            var evaluatedClass = ExpressionEvaluator.Interpolate(template.Class, rootState, activeScope);
+            classLayers = styleSheet.ResolveClasses(evaluatedClass);
+        }
+
+        var inlineLayers = new ResolvedStyleLayers(
+            template.Style,
+            template.DynamicStyle,
+            template.HoverStyle,
+            template.DynamicHoverStyle,
+            template.PressedStyle,
+            template.DynamicPressedStyle,
+            template.FocusStyle,
+            template.DynamicFocusStyle);
+
+        var merged = StyleSheet.MergeLayers(classLayers, inlineLayers);
+
+        var evaluatedStyle = EvaluateDynamicStyle(merged.Style, merged.DynamicStyle, rootState, activeScope, theme);
+        var evaluatedHover = merged.HoverStyle is not null || merged.DynamicHoverStyle is not null
+            ? EvaluateDynamicStyle(merged.HoverStyle ?? UiStyle.Empty, merged.DynamicHoverStyle, rootState, activeScope, theme)
             : null;
-        var evaluatedPressed = template.PressedStyle is not null || template.DynamicPressedStyle is not null
-            ? EvaluateDynamicStyle(template.PressedStyle ?? UiStyle.Empty, template.DynamicPressedStyle, rootState, activeScope, theme)
+        var evaluatedPressed = merged.PressedStyle is not null || merged.DynamicPressedStyle is not null
+            ? EvaluateDynamicStyle(merged.PressedStyle ?? UiStyle.Empty, merged.DynamicPressedStyle, rootState, activeScope, theme)
             : null;
-        var evaluatedFocus = template.FocusStyle is not null || template.DynamicFocusStyle is not null
-            ? EvaluateDynamicStyle(template.FocusStyle ?? UiStyle.Empty, template.DynamicFocusStyle, rootState, activeScope, theme)
+        var evaluatedFocus = merged.FocusStyle is not null || merged.DynamicFocusStyle is not null
+            ? EvaluateDynamicStyle(merged.FocusStyle ?? UiStyle.Empty, merged.DynamicFocusStyle, rootState, activeScope, theme)
             : null;
 
         string? textValue = null;
@@ -217,7 +244,7 @@ public sealed class TreeReconciler
 
         for (int i = 0; i < template.Children.Count; i++)
         {
-            var childNodes = BuildNodes(template.Children[i], rootState, activeScope, nodeId, i, theme);
+            var childNodes = BuildNodes(template.Children[i], rootState, activeScope, nodeId, i, theme, styleSheet);
             node.Children.AddRange(childNodes);
         }
 

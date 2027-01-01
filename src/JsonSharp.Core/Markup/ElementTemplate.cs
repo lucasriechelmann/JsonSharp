@@ -7,6 +7,7 @@ public sealed record ElementTemplate
     public required string Type { get; init; }
     public string? ModelType { get; init; }
     public string? Id { get; init; }
+    public string? Class { get; init; }
     public string? Key { get; init; }
     public string? If { get; init; }
     public string? For { get; init; }

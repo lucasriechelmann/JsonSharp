@@ -58,6 +58,7 @@ const ELEMENT_PROPERTIES = [
   { name: '$model', snippet: '"$model": "${1:Namespace.StateClass}"', doc: 'C# model type for zero-reflection compilation & IntelliSense.' },
   { name: '$schema', snippet: '"$schema": "./jsonsharp.schema.json"', doc: 'JSON Schema path.' },
   { name: 'id', snippet: '"id": "${1:my-element}"', doc: 'Optional stable element ID.' },
+  { name: 'class', snippet: '"class": "${1:card}"', doc: 'Global stylesheet class name(s) from styles.json (space-separated, array, or {{expr}}).' },
   { name: 'key', snippet: '"key": "{{${1:item.id}}}"', doc: 'Stable key for keyed list diffing inside a for loop.' },
   { name: 'if', snippet: '"if": "${1:condition}"', doc: 'Conditional rendering expression.' },
   { name: 'for', snippet: '"for": "${1:item} in ${2:items}"', doc: 'Loop directive: "item in items" or "(item, index) in items".' },
@@ -307,6 +308,57 @@ function extractElementType(typeStr) {
   return null;
 }
 
+function loadStyleClasses(filePath) {
+  const classes = new Map(); // name -> { name, extends: string[], summary: string, raw: object, filePath }
+  if (!filePath) return classes;
+
+  let dir = path.dirname(filePath);
+  for (let i = 0; i < 3; i++) {
+    const files = [];
+    const globalFile = path.join(dir, 'styles.json');
+    if (fs.existsSync(globalFile)) files.push(globalFile);
+    const stylesDir = path.join(dir, 'Styles');
+    if (fs.existsSync(stylesDir)) {
+      try {
+        for (const f of fs.readdirSync(stylesDir).sort()) {
+          if (f.toLowerCase().endsWith('.styles.json')) files.push(path.join(stylesDir, f));
+        }
+      } catch { /* ignore */ }
+    }
+
+    if (files.length > 0) {
+      for (const sf of files) {
+        try {
+          const parsed = JSON.parse(stripJsoncComments(fs.readFileSync(sf, 'utf8')));
+          if (!parsed || typeof parsed !== 'object') continue;
+          for (const [clsName, def] of Object.entries(parsed)) {
+            if (clsName.startsWith('$') || !def || typeof def !== 'object') continue;
+            const ext = typeof def.extends === 'string'
+              ? def.extends.split(/\s+/).filter(Boolean)
+              : Array.isArray(def.extends) ? def.extends : [];
+            const styleObj = def.style && typeof def.style === 'object' ? def.style : def;
+            const keys = Object.keys(styleObj).filter((k) => !['extends', 'style', 'hoverStyle', 'pressedStyle', 'focusStyle', '$comment'].includes(k));
+            classes.set(clsName, {
+              name: clsName,
+              extends: ext,
+              keys,
+              raw: def,
+              filePath: sf
+            });
+          }
+        } catch { /* ignore invalid styles.json while editing */ }
+      }
+      break;
+    }
+
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+
+  return classes;
+}
+
 function loadThemeTokens(filePath) {
   const tokens = { ...DEFAULT_TOKENS };
   if (!filePath) return tokens;
@@ -539,6 +591,7 @@ function registerIntelliSense(context) {
         const offset = document.offsetAt(position);
         const ctx = analyzeCursorContext(docText, offset);
         const tokens = loadThemeTokens(document.fileName);
+        const styleClasses = loadStyleClasses(document.fileName);
         const components = loadSiblingComponents(document.fileName);
         const mockKeys = loadPreviewMockKeys(document.fileName);
         const modelInfo = index.findType(ctx.modelName);
@@ -664,6 +717,21 @@ function registerIntelliSense(context) {
             return items;
           }
 
+          // 1d-0. "class": "..." -> global classes from styles.json (supports multiple space-separated classes!)
+          if (propLower === 'class' || propLower === 'classname') {
+            for (const cls of styleClasses.values()) {
+              const ci = new vscode.CompletionItem(cls.name, vscode.CompletionItemKind.Reference);
+              ci.detail = cls.extends.length > 0
+                ? `extends ${cls.extends.join(', ')}  (${path.basename(cls.filePath)})`
+                : `Style class (${path.basename(cls.filePath)})`;
+              ci.documentation = new vscode.MarkdownString(
+                `\`\`\`json\n${JSON.stringify(cls.raw, null, 2)}\n\`\`\``
+              );
+              items.push(ci);
+            }
+            return items;
+          }
+
           // 1d. "type": "..." -> built-in widgets + custom components
           if (propLower === 'type') {
             for (const w of BUILTIN_WIDGETS) {
@@ -784,9 +852,22 @@ function registerIntelliSense(context) {
         }
       }
 
-      const wordRange = document.getWordRangeAtPosition(position, /[A-Za-z_][A-Za-z0-9_]*/);
+      const wordRange = document.getWordRangeAtPosition(position, /[A-Za-z_][A-Za-z0-9_-]*/);
       if (!wordRange) return null;
       const word = document.getText(wordRange);
+
+      // Hover on global style class inside "class": "..."
+      if (/"class(?:Name)?"\s*:/.test(lineText)) {
+        const styleClasses = loadStyleClasses(document.fileName);
+        if (styleClasses.has(word)) {
+          const cls = styleClasses.get(word);
+          const extNote = cls.extends.length > 0 ? ` *(extends ${cls.extends.map((e) => `\`${e}\``).join(', ')})*` : '';
+          const md = new vscode.MarkdownString(
+            `**JsonSharp Style Class** \`${cls.name}\`${extNote}\n\n\`\`\`json\n${JSON.stringify(cls.raw, null, 2)}\n\`\`\``
+          );
+          return new vscode.Hover(md, wordRange);
+        }
+      }
 
       // Hover on custom component name
       const components = loadSiblingComponents(document.fileName);
