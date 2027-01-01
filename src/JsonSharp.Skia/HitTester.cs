@@ -1,4 +1,5 @@
 using JsonSharp.Core.Layout;
+using JsonSharp.Core.Styling;
 
 namespace JsonSharp.Skia;
 
@@ -12,10 +13,19 @@ public readonly record struct PointerUpdateResult(
 
 public sealed class HitTester
 {
+    private readonly SkiaTextMeasurer? _textMeasurer;
     private UiNode? _hovered;
     private UiNode? _pressed;
     private UiNode? _focused;
     private UiNode? _draggingSlider;
+    private UiNode? _selectingInput;
+    private DateTime _lastClickUtc;
+    private UiNode? _lastClickNode;
+
+    public HitTester(SkiaTextMeasurer? textMeasurer = null)
+    {
+        _textMeasurer = textMeasurer;
+    }
 
     public UiNode? HoveredNode => _hovered;
     public UiNode? PressedNode => _pressed;
@@ -39,7 +49,6 @@ public sealed class HitTester
     {
         if (node is null) return null;
 
-        // If a Modal is open, isolate pointer hit-testing to the topmost modal layer
         var modal = FindTopmostModal(node);
         if (modal is not null && !ReferenceEquals(node, modal))
             return HitTestInteractiveRaw(modal, x, y);
@@ -89,6 +98,17 @@ public sealed class HitTester
         {
             var ratio = ComputeSliderRatio(_draggingSlider, x);
             return new PointerUpdateResult(true, false, DraggedSlider: _draggingSlider, SliderRatio: ratio);
+        }
+
+        if (_selectingInput is not null)
+        {
+            var idx = ComputeCaretIndex(_selectingInput, x);
+            if (idx != _selectingInput.CaretIndex)
+            {
+                _selectingInput.CaretIndex = idx;
+                return new PointerUpdateResult(true, false);
+            }
+            return default;
         }
 
         var hit = HitTestInteractive(root, x, y);
@@ -141,6 +161,7 @@ public sealed class HitTester
             {
                 var b = _focused.ResolveEffectiveStyle();
                 _focused.IsFocused = false;
+                _focused.SelectionAnchor = _focused.CaretIndex;
                 var a = _focused.ResolveEffectiveStyle();
                 paintDirty = true;
                 if (!b.LayoutEquals(a)) layoutDirty = true;
@@ -152,21 +173,14 @@ public sealed class HitTester
             {
                 var b = _focused.ResolveEffectiveStyle();
                 _focused.IsFocused = true;
-                _focused.CaretIndex = (_focused.Text ?? string.Empty).Length;
                 var a = _focused.ResolveEffectiveStyle();
                 paintDirty = true;
                 if (!b.LayoutEquals(a)) layoutDirty = true;
             }
         }
-        else if (_focused is not null)
-        {
-            _focused.CaretIndex = (_focused.Text ?? string.Empty).Length;
-            paintDirty = true;
-        }
 
         if (hit is null)
         {
-            // Check if clicking outside a Modal dialog (on its backdrop) to dismiss it
             var modal = FindTopmostModal(root);
             if (modal is not null)
             {
@@ -179,6 +193,28 @@ public sealed class HitTester
                     return new PointerUpdateResult(true, layoutDirty, DismissedModal: modal);
             }
             return new PointerUpdateResult(paintDirty, layoutDirty);
+        }
+
+        if (hit.IsTextInput)
+        {
+            var now = DateTime.UtcNow;
+            var isDoubleClick = ReferenceEquals(hit, _lastClickNode) && (now - _lastClickUtc).TotalMilliseconds < 380;
+            _lastClickUtc = now;
+            _lastClickNode = hit;
+
+            var idx = ComputeCaretIndex(hit, x);
+            if (isDoubleClick)
+            {
+                SelectWordAround(hit, idx);
+                _selectingInput = null;
+            }
+            else
+            {
+                hit.CaretIndex = idx;
+                hit.SelectionAnchor = idx;
+                _selectingInput = hit;
+            }
+            return new PointerUpdateResult(true, layoutDirty);
         }
 
         if (hit.IsSlider)
@@ -206,6 +242,12 @@ public sealed class HitTester
 
     public PointerUpdateResult OnPointerUp(UiNode? root, float x, float y)
     {
+        if (_selectingInput is not null)
+        {
+            _selectingInput = null;
+            return new PointerUpdateResult(true, false);
+        }
+
         if (_draggingSlider is not null)
         {
             _draggingSlider.IsPressed = false;
@@ -232,12 +274,46 @@ public sealed class HitTester
         return new PointerUpdateResult(paintDirty, layoutDirty, clicked);
     }
 
-    private static float ComputeSliderRatio(UiNode slider, float x)
+    public bool CycleFocus(UiNode? root, bool backwards)
     {
-        const float thumbR = 9f;
-        var left = slider.Bounds.X + thumbR;
-        var usable = MathF.Max(1f, slider.Bounds.Width - thumbR * 2f);
-        return Math.Clamp((x - left) / usable, 0f, 1f);
+        if (root is null)
+            return false;
+
+        var scopeRoot = FindTopmostModal(root) ?? root;
+        var focusables = new List<UiNode>();
+        CollectFocusables(scopeRoot, focusables, ignoreModals: !scopeRoot.IsModal);
+        if (focusables.Count == 0)
+            return false;
+
+        int curIdx = _focused is not null ? focusables.FindIndex(n => ReferenceEquals(n, _focused)) : -1;
+        int nextIdx;
+        if (curIdx < 0)
+            nextIdx = backwards ? focusables.Count - 1 : 0;
+        else
+            nextIdx = backwards
+                ? (curIdx - 1 + focusables.Count) % focusables.Count
+                : (curIdx + 1) % focusables.Count;
+
+        var next = focusables[nextIdx];
+        if (ReferenceEquals(next, _focused))
+            return false;
+
+        if (_focused is not null)
+        {
+            _focused.IsFocused = false;
+            _focused.SelectionAnchor = _focused.CaretIndex;
+        }
+
+        _focused = next;
+        _focused.IsFocused = true;
+        if (_focused.IsTextInput)
+        {
+            var len = (_focused.Text ?? string.Empty).Length;
+            _focused.SelectionAnchor = 0;
+            _focused.CaretIndex = len; // Select-all on Tab into TextInput (standard desktop UX!)
+        }
+
+        return true;
     }
 
     public bool ClearFocus()
@@ -246,7 +322,68 @@ public sealed class HitTester
             return false;
 
         _focused.IsFocused = false;
+        _focused.SelectionAnchor = _focused.CaretIndex;
         _focused = null;
         return true;
+    }
+
+    private static void CollectFocusables(UiNode node, List<UiNode> list, bool ignoreModals)
+    {
+        if (ignoreModals && node.IsModal)
+            return;
+
+        if (node.IsFocusable)
+            list.Add(node);
+
+        foreach (var child in node.Children)
+            CollectFocusables(child, list, ignoreModals);
+    }
+
+    private int ComputeCaretIndex(UiNode input, float pointerX)
+    {
+        var text = input.Text ?? string.Empty;
+        if (text.Length == 0 || _textMeasurer is null)
+            return text.Length;
+
+        var style = input.ResolveRenderStyle();
+        var padding = style.Padding ?? new Thickness(10f, 14f);
+        var localX = pointerX - (input.Bounds.X + padding.Left) + input.TextScrollX;
+        return _textMeasurer.GetCaretIndexAtX(
+            text,
+            localX,
+            style.FontSize ?? 15f,
+            style.FontWeight ?? FontWeight.Normal,
+            style.FontFamily);
+    }
+
+    private static void SelectWordAround(UiNode input, int idx)
+    {
+        var text = input.Text ?? string.Empty;
+        if (text.Length == 0)
+        {
+            input.SelectionAnchor = 0;
+            input.CaretIndex = 0;
+            return;
+        }
+
+        idx = Math.Clamp(idx, 0, text.Length - 1);
+        static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+        bool wantWord = IsWordChar(text[idx]);
+
+        int start = idx;
+        while (start > 0 && IsWordChar(text[start - 1]) == wantWord) start--;
+        int end = idx + 1;
+        while (end < text.Length && IsWordChar(text[end]) == wantWord) end++;
+
+        input.SelectionAnchor = start;
+        input.CaretIndex = end;
+    }
+
+    private static float ComputeSliderRatio(UiNode slider, float x)
+    {
+        const float thumbR = 9f;
+        var left = slider.Bounds.X + thumbR;
+        var usable = MathF.Max(1f, slider.Bounds.Width - thumbR * 2f);
+        return Math.Clamp((x - left) / usable, 0f, 1f);
     }
 }

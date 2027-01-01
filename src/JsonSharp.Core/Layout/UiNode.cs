@@ -42,6 +42,8 @@ public sealed class UiNode
     public bool IsPressed { get; set; }
     public bool IsFocused { get; set; }
     public int CaretIndex { get; set; }
+    public int SelectionAnchor { get; set; }
+    public float TextScrollX { get; set; }
     public float ScrollOffsetY { get; set; }
     public float ScrollContentHeight { get; set; }
     public UiStyle? AnimatedStyle { get; set; }
@@ -51,19 +53,25 @@ public sealed class UiNode
     public Size DesiredSize { get; set; }
     public Rect Bounds { get; set; }
 
-    public bool IsFocusable => Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase);
+    public bool IsTextInput => Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase);
     public bool IsScrollable => Type.Equals("ScrollView", StringComparison.OrdinalIgnoreCase);
     public bool IsToggle => Type.Equals("Toggle", StringComparison.OrdinalIgnoreCase);
     public bool IsSlider => Type.Equals("Slider", StringComparison.OrdinalIgnoreCase);
     public bool IsModal => Type.Equals("Modal", StringComparison.OrdinalIgnoreCase);
 
-    public bool IsInteractive =>
-        !string.IsNullOrEmpty(OnClick) ||
-        CompiledOnClick is not null ||
-        Type.Equals("Button", StringComparison.OrdinalIgnoreCase) ||
-        IsFocusable ||
+    public bool HasSelection => SelectionAnchor != CaretIndex;
+    public int SelectionStart => Math.Min(SelectionAnchor, CaretIndex);
+    public int SelectionEnd => Math.Max(SelectionAnchor, CaretIndex);
+
+    public bool IsFocusable =>
+        IsTextInput ||
         IsToggle ||
-        IsSlider;
+        IsSlider ||
+        Type.Equals("Button", StringComparison.OrdinalIgnoreCase) ||
+        !string.IsNullOrEmpty(OnClick) ||
+        CompiledOnClick is not null;
+
+    public bool IsInteractive => IsFocusable;
 
     public float MaxScrollY
     {

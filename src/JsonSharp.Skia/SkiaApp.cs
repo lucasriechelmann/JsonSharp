@@ -25,7 +25,7 @@ public sealed class SkiaApp : IDisposable
     private readonly SkiaWindowOptions _options;
     private readonly SkiaTextMeasurer _textMeasurer = new();
     private readonly SkiaRenderer _renderer;
-    private readonly HitTester _hitTester = new();
+    private readonly HitTester _hitTester;
 
     private IWindow? _window;
     private GL? _gl;
@@ -43,6 +43,7 @@ public sealed class SkiaApp : IDisposable
         _session = session;
         _options = options ?? new SkiaWindowOptions();
         _renderer = new SkiaRenderer(_textMeasurer) { BaseDirectory = session.BaseDirectory };
+        _hitTester = new HitTester(_textMeasurer);
         _session.SetTextMeasurer(_textMeasurer);
         _session.Invalidated += () => _forceRepaint = true;
     }
@@ -261,7 +262,7 @@ public sealed class SkiaApp : IDisposable
         if (animating)
             _forceRepaint = true;
 
-        if (_hitTester.FocusedNode is not null)
+        if (_hitTester.FocusedNode is { IsTextInput: true })
         {
             _caretBlinkTimer += delta;
             if (_caretBlinkTimer >= 0.53)
@@ -345,7 +346,7 @@ public sealed class SkiaApp : IDisposable
         {
             if (hovered is null)
                 mouse.Cursor.StandardCursor = StandardCursor.Arrow;
-            else if (hovered.IsFocusable)
+            else if (hovered.IsTextInput)
                 mouse.Cursor.StandardCursor = StandardCursor.IBeam;
             else if (hovered.IsInteractive)
                 mouse.Cursor.StandardCursor = StandardCursor.Hand;
@@ -386,67 +387,153 @@ public sealed class SkiaApp : IDisposable
     private void OnKeyChar(IKeyboard keyboard, char c)
     {
         var focused = _hitTester.FocusedNode;
-        if (focused is null || char.IsControl(c))
+        if (focused is not { IsTextInput: true } || char.IsControl(c))
             return;
 
-        var current = focused.Text ?? string.Empty;
-        var idx = Math.Clamp(focused.CaretIndex, 0, current.Length);
-        var updated = current.Insert(idx, c.ToString());
-        focused.CaretIndex = idx + 1;
+        ReplaceSelectionOrInsert(focused, c.ToString());
+    }
+
+    private void ReplaceSelectionOrInsert(UiNode input, string insert)
+    {
+        var current = input.Text ?? string.Empty;
+        string updated;
+        int nextCaret;
+
+        if (input.HasSelection)
+        {
+            var s = Math.Clamp(input.SelectionStart, 0, current.Length);
+            var e = Math.Clamp(input.SelectionEnd, 0, current.Length);
+            updated = current.Remove(s, e - s).Insert(s, insert);
+            nextCaret = s + insert.Length;
+        }
+        else
+        {
+            var idx = Math.Clamp(input.CaretIndex, 0, current.Length);
+            updated = current.Insert(idx, insert);
+            nextCaret = idx + insert.Length;
+        }
+
+        input.CaretIndex = nextCaret;
+        input.SelectionAnchor = nextCaret;
         ResetCaretBlink();
-        _session.UpdateInputText(focused, updated);
+        _session.UpdateInputText(input, updated);
         _forceRepaint = true;
     }
 
     private void OnKeyDown(IKeyboard keyboard, Key key, int scancode)
     {
+        var shift = keyboard.IsKeyPressed(Key.ShiftLeft) || keyboard.IsKeyPressed(Key.ShiftRight);
+        var ctrl = keyboard.IsKeyPressed(Key.ControlLeft) || keyboard.IsKeyPressed(Key.ControlRight) ||
+                   keyboard.IsKeyPressed(Key.SuperLeft) || keyboard.IsKeyPressed(Key.SuperRight);
+
+        // Global Tab / Shift+Tab focus cycling across all interactive controls
+        if (key == Key.Tab)
+        {
+            if (_hitTester.CycleFocus(_session.Root, backwards: shift))
+            {
+                ResetCaretBlink();
+                _session.MarkPaintDirty();
+                _forceRepaint = true;
+            }
+            return;
+        }
+
         var focused = _hitTester.FocusedNode;
-        if (focused is not null)
+        if (focused is { IsTextInput: true })
         {
             var current = focused.Text ?? string.Empty;
             var idx = Math.Clamp(focused.CaretIndex, 0, current.Length);
 
+            if (ctrl)
+            {
+                switch (key)
+                {
+                    case Key.A:
+                        focused.SelectionAnchor = 0;
+                        focused.CaretIndex = current.Length;
+                        ResetCaretBlink();
+                        _session.MarkPaintDirty();
+                        _forceRepaint = true;
+                        return;
+
+                    case Key.C:
+                        if (focused.HasSelection)
+                        {
+                            var s = Math.Clamp(focused.SelectionStart, 0, current.Length);
+                            var e = Math.Clamp(focused.SelectionEnd, 0, current.Length);
+                            try { keyboard.ClipboardText = current.Substring(s, e - s); } catch { }
+                        }
+                        return;
+
+                    case Key.X:
+                        if (focused.HasSelection)
+                        {
+                            var s = Math.Clamp(focused.SelectionStart, 0, current.Length);
+                            var e = Math.Clamp(focused.SelectionEnd, 0, current.Length);
+                            try { keyboard.ClipboardText = current.Substring(s, e - s); } catch { }
+                            ReplaceSelectionOrInsert(focused, string.Empty);
+                        }
+                        return;
+
+                    case Key.V:
+                        try
+                        {
+                            var clip = keyboard.ClipboardText;
+                            if (!string.IsNullOrEmpty(clip))
+                            {
+                                var singleLine = clip.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+                                ReplaceSelectionOrInsert(focused, singleLine);
+                            }
+                        }
+                        catch { }
+                        return;
+                }
+            }
+
             switch (key)
             {
-                case Key.Backspace when idx > 0:
-                    focused.CaretIndex = idx - 1;
-                    ResetCaretBlink();
-                    _session.UpdateInputText(focused, current.Remove(idx - 1, 1));
-                    _forceRepaint = true;
+                case Key.Backspace:
+                    if (focused.HasSelection)
+                    {
+                        ReplaceSelectionOrInsert(focused, string.Empty);
+                    }
+                    else if (idx > 0)
+                    {
+                        focused.CaretIndex = idx - 1;
+                        focused.SelectionAnchor = idx - 1;
+                        ResetCaretBlink();
+                        _session.UpdateInputText(focused, current.Remove(idx - 1, 1));
+                        _forceRepaint = true;
+                    }
                     return;
 
-                case Key.Delete when idx < current.Length:
-                    ResetCaretBlink();
-                    _session.UpdateInputText(focused, current.Remove(idx, 1));
-                    _forceRepaint = true;
+                case Key.Delete:
+                    if (focused.HasSelection)
+                    {
+                        ReplaceSelectionOrInsert(focused, string.Empty);
+                    }
+                    else if (idx < current.Length)
+                    {
+                        ResetCaretBlink();
+                        _session.UpdateInputText(focused, current.Remove(idx, 1));
+                        _forceRepaint = true;
+                    }
                     return;
 
                 case Key.Left:
-                    focused.CaretIndex = Math.Max(0, idx - 1);
-                    ResetCaretBlink();
-                    _session.MarkPaintDirty();
-                    _forceRepaint = true;
+                    MoveCaret(focused, focused.HasSelection && !shift ? focused.SelectionStart : Math.Max(0, idx - 1), shift);
                     return;
 
                 case Key.Right:
-                    focused.CaretIndex = Math.Min(current.Length, idx + 1);
-                    ResetCaretBlink();
-                    _session.MarkPaintDirty();
-                    _forceRepaint = true;
+                    MoveCaret(focused, focused.HasSelection && !shift ? focused.SelectionEnd : Math.Min(current.Length, idx + 1), shift);
                     return;
 
                 case Key.Home:
-                    focused.CaretIndex = 0;
-                    ResetCaretBlink();
-                    _session.MarkPaintDirty();
-                    _forceRepaint = true;
+                    MoveCaret(focused, 0, shift);
                     return;
 
                 case Key.End:
-                    focused.CaretIndex = current.Length;
-                    ResetCaretBlink();
-                    _session.MarkPaintDirty();
-                    _forceRepaint = true;
+                    MoveCaret(focused, current.Length, shift);
                     return;
 
                 case Key.Enter:
@@ -467,6 +554,38 @@ public sealed class SkiaApp : IDisposable
             return;
         }
 
+        // Keyboard activation for Tab-focused non-TextInput controls (Button, Toggle, Slider)
+        if (focused is not null)
+        {
+            if (focused.IsSlider && key is Key.Left or Key.Right)
+            {
+                var range = MathF.Max(0.0001f, focused.Max - focused.Min);
+                var step = focused.Step > 0f ? focused.Step : 1f;
+                var nextVal = focused.NumericValue + (key == Key.Right ? step : -step);
+                var ratio = Math.Clamp((nextVal - focused.Min) / range, 0f, 1f);
+                if (_session.UpdateSliderValue(focused, ratio))
+                    _forceRepaint = true;
+                return;
+            }
+
+            if (key is Key.Enter or Key.KeypadEnter or Key.Space)
+            {
+                _session.DispatchClick(focused);
+                _forceRepaint = true;
+                return;
+            }
+
+            if (key == Key.Escape)
+            {
+                if (_hitTester.ClearFocus())
+                {
+                    _session.MarkPaintDirty();
+                    _forceRepaint = true;
+                }
+                return;
+            }
+        }
+
         if (key == Key.Escape)
         {
             var modal = HitTester.FindTopmostModal(_session.Root);
@@ -483,6 +602,16 @@ public sealed class SkiaApp : IDisposable
             _session.MarkTreeDirty();
             _forceRepaint = true;
         }
+    }
+
+    private void MoveCaret(UiNode input, int nextIndex, bool extendSelection)
+    {
+        input.CaretIndex = nextIndex;
+        if (!extendSelection)
+            input.SelectionAnchor = nextIndex;
+        ResetCaretBlink();
+        _session.MarkPaintDirty();
+        _forceRepaint = true;
     }
 
     private void ResetCaretBlink()

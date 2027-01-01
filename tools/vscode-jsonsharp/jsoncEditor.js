@@ -3,8 +3,8 @@
 
 /**
  * Surgical, comment-preserving JSONC editor for Two-Way Visual Editing in VS Code.
- * Finds the exact JSON object starting at a 1-based line number and updates or inserts
- * a direct property or nested "style" property while keeping formatting & comments intact.
+ * Supports property edits, inserting child widgets, deleting nodes, and moving siblings up/down
+ * while preserving surrounding formatting and comments (with native Ctrl+Z undo via WorkspaceEdit).
  */
 
 function findMatchingBrace(text, openIndex) {
@@ -110,26 +110,41 @@ function parseDirectProperties(text, objStart, objEnd) {
   return props;
 }
 
-function getLineIndent(text, pos) {
-  const lineStart = text.lastIndexOf('\n', pos) + 1;
-  const m = text.slice(lineStart, pos).match(/^[ \t]*/);
-  return m ? m[0] : '';
-}
+function parseArrayItems(text, arrStart, arrEnd) {
+  const items = [];
+  let i = skipWsAndComments(text, arrStart + 1, arrEnd);
 
-function formatJsonValue(value, valueType) {
-  if (valueType === 'number') {
-    const num = Number(value);
-    if (!Number.isNaN(num)) return String(num);
+  while (i < arrEnd) {
+    const start = i;
+    let end = start;
+    if (text[start] === '{' || text[start] === '[') {
+      const m = findMatchingBrace(text, start);
+      if (m < 0) break;
+      end = m + 1;
+    } else if (text[start] === '"') {
+      end = start + 1;
+      let esc = false;
+      while (end < arrEnd) {
+        if (esc) esc = false;
+        else if (text[end] === '\\') esc = true;
+        else if (text[end] === '"') { end++; break; }
+        end++;
+      }
+    } else {
+      while (end < arrEnd && !/[,\]\r\n/]/.test(text[end])) end++;
+      while (end > start && /\s/.test(text[end - 1])) end--;
+    }
+
+    if (end > start) items.push({ start, end });
+    i = skipWsAndComments(text, end, arrEnd);
+    if (text[i] === ',') i = skipWsAndComments(text, i + 1, arrEnd);
+    else break;
   }
-  return JSON.stringify(String(value));
+
+  return items;
 }
 
-/**
- * Computes a single text replacement { start, end, text } to set a property on the
- * JSON object at 1-based `sourceLine`. Returns null if the object cannot be located.
- */
-function computeJsoncEdit(docText, sourceLine, propGroup, key, value, valueType) {
-  // Find byte offset of 1-based sourceLine
+function findObjectAtLine(docText, sourceLine) {
   let lineOffset = 0;
   let curLine = 1;
   while (curLine < sourceLine && lineOffset < docText.length) {
@@ -146,6 +161,66 @@ function computeJsoncEdit(docText, sourceLine, propGroup, key, value, valueType)
 
   const objEnd = findMatchingBrace(docText, objStart);
   if (objEnd < 0) return null;
+  return { objStart, objEnd };
+}
+
+function findEnclosingArray(docText, targetStart) {
+  const stack = [];
+  let inStr = false;
+  let escaped = false;
+
+  for (let i = 0; i < targetStart; i++) {
+    const c = docText[i];
+    const n = docText[i + 1];
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (c === '\\') escaped = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '/' && n === '/') { while (i < targetStart && docText[i] !== '\n') i++; continue; }
+    if (c === '/' && n === '*') {
+      i += 2;
+      while (i + 1 < targetStart && !(docText[i] === '*' && docText[i + 1] === '/')) i++;
+      i++;
+      continue;
+    }
+    if (c === '"') { inStr = true; continue; }
+    if (c === '{' || c === '[') stack.push({ ch: c, pos: i });
+    else if (c === '}' || c === ']') stack.pop();
+  }
+
+  if (stack.length === 0) return null;
+  const top = stack[stack.length - 1];
+  if (top.ch !== '[') return null;
+
+  const arrEnd = findMatchingBrace(docText, top.pos);
+  if (arrEnd < 0) return null;
+  return { arrStart: top.pos, arrEnd };
+}
+
+function getLineIndent(text, pos) {
+  const lineStart = text.lastIndexOf('\n', pos) + 1;
+  const m = text.slice(lineStart, pos).match(/^[ \t]*/);
+  return m ? m[0] : '';
+}
+
+function indentBlock(jsonStr, indent) {
+  return jsonStr.split('\n').map((line, idx) => (idx === 0 ? line : indent + line)).join('\n');
+}
+
+function formatJsonValue(value, valueType) {
+  if (valueType === 'number') {
+    const num = Number(value);
+    if (!Number.isNaN(num)) return String(num);
+  }
+  return JSON.stringify(String(value));
+}
+
+function computeJsoncEdit(docText, sourceLine, propGroup, key, value, valueType) {
+  const loc = findObjectAtLine(docText, sourceLine);
+  if (!loc) return null;
+  const { objStart, objEnd } = loc;
 
   const formattedVal = formatJsonValue(value, valueType);
   const rootProps = parseDirectProperties(docText, objStart, objEnd);
@@ -155,11 +230,117 @@ function computeJsoncEdit(docText, sourceLine, propGroup, key, value, valueType)
     if (styleProp && docText[styleProp.valStart] === '{') {
       return editInsideObject(docText, styleProp.valStart, styleProp.valEnd - 1, key, formattedVal);
     }
-    // Insert a brand-new "style": { "key": val } property on the element
     return insertPropertyIntoObject(docText, objStart, objEnd, rootProps, 'style', `{ "${key}": ${formattedVal} }`);
   }
 
   return editInsideObject(docText, objStart, objEnd, key, formattedVal);
+}
+
+function computeInsertChildEdit(docText, containerSourceLine, widgetObj) {
+  const loc = findObjectAtLine(docText, containerSourceLine || 1);
+  if (!loc) return null;
+  const { objStart, objEnd } = loc;
+
+  const rootProps = parseDirectProperties(docText, objStart, objEnd);
+  const childrenProp = rootProps.find((p) => p.key.toLowerCase() === 'children');
+  const rawWidget = JSON.stringify(widgetObj, null, 2);
+
+  if (childrenProp && docText[childrenProp.valStart] === '[') {
+    const arrStart = childrenProp.valStart;
+    const arrEnd = childrenProp.valEnd - 1;
+    const items = parseArrayItems(docText, arrStart, arrEnd);
+    const arrIndent = getLineIndent(docText, childrenProp.keyStart);
+    const itemIndent = items.length > 0
+      ? getLineIndent(docText, items[items.length - 1].start)
+      : arrIndent + '  ';
+
+    const formatted = indentBlock(rawWidget, itemIndent);
+
+    if (items.length === 0) {
+      return {
+        start: arrStart + 1,
+        end: arrEnd,
+        text: `\n${itemIndent}${formatted}\n${arrIndent}`
+      };
+    }
+
+    const last = items[items.length - 1];
+    const afterLast = skipWsAndComments(docText, last.end, arrEnd);
+    const hasComma = docText[afterLast] === ',';
+    const insertPos = hasComma ? afterLast + 1 : last.end;
+    const prefix = hasComma ? '' : ',';
+    return {
+      start: insertPos,
+      end: insertPos,
+      text: `${prefix}\n${itemIndent}${formatted}`
+    };
+  }
+
+  // Container has no "children" array yet — insert one
+  const propIndent = rootProps.length > 0
+    ? getLineIndent(docText, rootProps[rootProps.length - 1].keyStart)
+    : getLineIndent(docText, objStart) + '  ';
+  const itemIndent = propIndent + '  ';
+  const formatted = indentBlock(rawWidget, itemIndent);
+  const arrayLiteral = `[\n${itemIndent}${formatted}\n${propIndent}]`;
+  return insertPropertyIntoObject(docText, objStart, objEnd, rootProps, 'children', arrayLiteral);
+}
+
+function computeDeleteNodeEdit(docText, nodeSourceLine) {
+  const loc = findObjectAtLine(docText, nodeSourceLine);
+  if (!loc) return null;
+  const { objStart } = loc;
+
+  const arr = findEnclosingArray(docText, objStart);
+  if (!arr) return null; // Never delete root element
+
+  const items = parseArrayItems(docText, arr.arrStart, arr.arrEnd);
+  const idx = items.findIndex((it) => it.start === objStart);
+  if (idx < 0) return null;
+
+  if (items.length === 1) {
+    return { start: arr.arrStart + 1, end: arr.arrEnd, text: '' };
+  }
+
+  if (idx < items.length - 1) {
+    // Delete from this item's line start up to the next item's line start
+    const curLineStart = docText.lastIndexOf('\n', items[idx].start) + 1;
+    const nextLineStart = docText.lastIndexOf('\n', items[idx + 1].start) + 1;
+    return { start: curLineStart, end: nextLineStart, text: '' };
+  }
+
+  // Last item in array: cut from end of previous item (including separating comma) to end of this item
+  const prevEnd = items[idx - 1].end;
+  const afterCur = skipWsAndComments(docText, items[idx].end, arr.arrEnd);
+  const endCut = docText[afterCur] === ',' ? afterCur + 1 : items[idx].end;
+  return { start: prevEnd, end: endCut, text: '' };
+}
+
+function computeMoveNodeEdit(docText, nodeSourceLine, direction) {
+  const loc = findObjectAtLine(docText, nodeSourceLine);
+  if (!loc) return null;
+  const { objStart } = loc;
+
+  const arr = findEnclosingArray(docText, objStart);
+  if (!arr) return null;
+
+  const items = parseArrayItems(docText, arr.arrStart, arr.arrEnd);
+  const idx = items.findIndex((it) => it.start === objStart);
+  const targetIdx = idx + (direction < 0 ? -1 : 1);
+  if (idx < 0 || targetIdx < 0 || targetIdx >= items.length) return null;
+
+  const first = items[Math.min(idx, targetIdx)];
+  const second = items[Math.max(idx, targetIdx)];
+
+  const firstText = docText.slice(first.start, first.end);
+  const betweenText = docText.slice(first.end, second.start);
+  const secondText = docText.slice(second.start, second.end);
+
+  return {
+    start: first.start,
+    end: second.end,
+    text: secondText + betweenText + firstText
+  };
 }
 
 function editInsideObject(docText, objStart, objEnd, key, formattedVal) {
@@ -190,7 +371,6 @@ function insertPropertyIntoObject(docText, objStart, objEnd, props, key, formatt
   }
 
   const propIndent = getLineIndent(docText, last.keyStart);
-  // Check if there is already a trailing comma after last.valEnd
   const afterLast = skipWsAndComments(docText, last.valEnd, objEnd);
   const hasComma = docText[afterLast] === ',';
   const insertPos = hasComma ? afterLast + 1 : last.valEnd;
@@ -202,4 +382,9 @@ function insertPropertyIntoObject(docText, objStart, objEnd, props, key, formatt
   };
 }
 
-module.exports = { computeJsoncEdit };
+module.exports = {
+  computeJsoncEdit,
+  computeInsertChildEdit,
+  computeDeleteNodeEdit,
+  computeMoveNodeEdit
+};

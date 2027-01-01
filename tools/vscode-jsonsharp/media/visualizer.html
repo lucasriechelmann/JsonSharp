@@ -49,6 +49,28 @@
   .badge.ok { color: var(--green); }
   .badge.err { color: var(--red); border-color: var(--red); }
 
+  .palette-bar {
+    display: none; align-items: center; gap: 6px; padding: 6px 10px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .palette-bar.visible { display: flex; }
+  .palette-label { font-size: 11px; color: var(--muted); font-weight: 600; margin-right: 4px; }
+  .palette-btn {
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 3px 8px; font-size: 11.5px; cursor: pointer;
+  }
+  .palette-btn:hover { border-color: var(--purple); color: var(--purple); }
+  .node-actions { display: flex; gap: 6px; margin-top: 8px; }
+  .node-actions button {
+    flex: 1; padding: 4px 6px; border-radius: 5px; font-size: 11px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  }
+  .node-actions button:hover { border-color: var(--accent); }
+  .node-actions button.danger { color: var(--red); border-color: rgba(243, 139, 168, 0.45); }
+  .node-actions button.danger:hover { background: var(--red); color: #11111b; }
+
   .error-banner {
     display: none; padding: 8px 12px; background: #3b1219;
     border-bottom: 1px solid var(--red); color: #fecaca;
@@ -167,6 +189,7 @@
       <option value="1.5">150%</option>
     </select>
     <button id="inspectBtn" class="active" title="Toggle Box-Model Inspector">Inspect</button>
+    <button id="paletteBtn" title="Show + Insert Widget Palette">+ Widgets</button>
     <button id="sidebarBtn" class="active" title="Toggle Node Tree & Properties">Tree</button>
     <button id="themeBtn" title="Switch Dark / Light Design Tokens">Theme: Dark</button>
     <button id="mockBtn" title="Edit Mock Preview JSON State">Mock JSON</button>
@@ -174,6 +197,20 @@
     <span class="spacer"></span>
     <span class="badge" id="compBadge">0 components</span>
     <span class="badge ok" id="statusBadge">Ready</span>
+  </div>
+
+  <div class="palette-bar" id="paletteBar">
+    <span class="palette-label" id="paletteTargetLabel">Insert into root:</span>
+    <button class="palette-btn" data-widget="Column">+ Column</button>
+    <button class="palette-btn" data-widget="Row">+ Row</button>
+    <button class="palette-btn" data-widget="Box">+ Box</button>
+    <button class="palette-btn" data-widget="Text">+ Text</button>
+    <button class="palette-btn" data-widget="Button">+ Button</button>
+    <button class="palette-btn" data-widget="TextInput">+ TextInput</button>
+    <button class="palette-btn" data-widget="Toggle">+ Toggle</button>
+    <button class="palette-btn" data-widget="Slider">+ Slider</button>
+    <button class="palette-btn" data-widget="Image">+ Image</button>
+    <span id="customPaletteSlot" style="display:contents;"></span>
   </div>
 
   <div class="error-banner" id="errorBanner"></div>
@@ -223,6 +260,10 @@
   const viewportSelect = document.getElementById('viewportSelect');
   const zoomSelect = document.getElementById('zoomSelect');
   const inspectBtn = document.getElementById('inspectBtn');
+  const paletteBtn = document.getElementById('paletteBtn');
+  const paletteBar = document.getElementById('paletteBar');
+  const paletteTargetLabel = document.getElementById('paletteTargetLabel');
+  const customPaletteSlot = document.getElementById('customPaletteSlot');
   const sidebarBtn = document.getElementById('sidebarBtn');
   const themeBtn = document.getElementById('themeBtn');
   const mockBtn = document.getElementById('mockBtn');
@@ -453,13 +494,89 @@
     propsPane.appendChild(grid);
 
     if (node.sourceLine) {
+      const actions = document.createElement('div');
+      actions.className = 'node-actions';
+
+      const upBtn = document.createElement('button');
+      upBtn.textContent = '↑ Up';
+      upBtn.title = 'Move node up among siblings (Ctrl+Z to undo)';
+      upBtn.addEventListener('click', () => vscode.postMessage({ type: 'moveNode', sourceLine: node.sourceLine, direction: -1 }));
+
+      const downBtn = document.createElement('button');
+      downBtn.textContent = '↓ Down';
+      downBtn.title = 'Move node down among siblings (Ctrl+Z to undo)';
+      downBtn.addEventListener('click', () => vscode.postMessage({ type: 'moveNode', sourceLine: node.sourceLine, direction: 1 }));
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'danger';
+      delBtn.textContent = 'Delete';
+      delBtn.title = 'Delete this node from .jui.json (Ctrl+Z to undo)';
+      delBtn.addEventListener('click', () => {
+        vscode.postMessage({ type: 'deleteNode', sourceLine: node.sourceLine });
+        selectedNode = null;
+        selectedBox.style.display = 'none';
+      });
+
+      actions.appendChild(upBtn);
+      actions.appendChild(downBtn);
+      actions.appendChild(delBtn);
+      propsPane.appendChild(actions);
+
       const btn = document.createElement('button');
       btn.className = 'jump-btn';
       btn.textContent = `Jump to Line ${node.sourceLine} in Editor`;
       btn.addEventListener('click', () => vscode.postMessage({ type: 'jumpToLine', line: node.sourceLine }));
       propsPane.appendChild(btn);
     }
+
+    updatePaletteTargetLabel();
   }
+
+  const CONTAINER_TYPES = new Set(['Column', 'Row', 'Box', 'ScrollView', 'Modal']);
+
+  function getInsertTarget() {
+    if (selectedNode && selectedNode.sourceLine && CONTAINER_TYPES.has(selectedNode.type)) {
+      return { line: selectedNode.sourceLine, label: `${selectedNode.type} (L${selectedNode.sourceLine})` };
+    }
+    if (currentTree && currentTree.sourceLine) {
+      return { line: currentTree.sourceLine, label: `${currentTree.type} root (L${currentTree.sourceLine})` };
+    }
+    return { line: 1, label: 'root' };
+  }
+
+  function updatePaletteTargetLabel() {
+    const t = getInsertTarget();
+    paletteTargetLabel.textContent = `Insert into ${t.label}:`;
+  }
+
+  const WIDGET_TEMPLATES = {
+    Column: { type: 'Column', style: { gap: 10, padding: 12, background: '@surface', borderRadius: 10 }, children: [] },
+    Row: { type: 'Row', style: { gap: 10, align: 'center' }, children: [] },
+    Box: { type: 'Box', style: { padding: 12, background: '@surfaceAlt', borderRadius: 8 }, children: [] },
+    Text: { type: 'Text', text: 'New Text', style: { fontSize: 15, color: '@text' } },
+    Button: { type: 'Button', class: 'btn-primary', label: 'New Button', onClick: 'HandleClick' },
+    TextInput: { type: 'TextInput', class: 'input', bind: 'newText', placeholder: 'Enter text...' },
+    Toggle: { type: 'Toggle', bind: 'isEnabled', label: 'Toggle', style: { background: '@accent', borderColor: '@surfaceAlt', color: '@text' } },
+    Slider: { type: 'Slider', bind: 'sliderValue', min: 0, max: 100, step: 1, style: { width: 150, background: '@accent', borderColor: '@surfaceAlt' } },
+    Image: { type: 'Image', src: 'Assets/jsonsharp-logo.png', fit: 'contain', style: { width: 48, height: 48, borderRadius: 8 } }
+  };
+
+  function insertWidgetByName(name) {
+    const target = getInsertTarget();
+    const tpl = WIDGET_TEMPLATES[name] || { type: name };
+    vscode.postMessage({ type: 'insertWidget', containerLine: target.line, widget: tpl });
+  }
+
+  paletteBar.querySelectorAll('.palette-btn[data-widget]').forEach((btn) => {
+    btn.addEventListener('click', () => insertWidgetByName(btn.getAttribute('data-widget')));
+  });
+
+  paletteBtn.addEventListener('click', () => {
+    paletteBar.classList.toggle('visible');
+    paletteBtn.classList.toggle('active', paletteBar.classList.contains('visible'));
+    updatePaletteTargetLabel();
+    applyZoom();
+  });
 
   overlayLayer.addEventListener('mousemove', (e) => {
     if (!inspectEnabled || !currentTree) return;
@@ -552,6 +669,15 @@
 
     if (r.loadedComponents) {
       compBadge.textContent = `${r.loadedComponents.length} component${r.loadedComponents.length === 1 ? '' : 's'}`;
+      customPaletteSlot.innerHTML = '';
+      for (const comp of r.loadedComponents) {
+        if (comp.endsWith('Page')) continue;
+        const b = document.createElement('button');
+        b.className = 'palette-btn';
+        b.textContent = `+ ${comp}`;
+        b.addEventListener('click', () => insertWidgetByName(comp));
+        customPaletteSlot.appendChild(b);
+      }
     }
 
     if (Array.isArray(r.availableClasses)) {

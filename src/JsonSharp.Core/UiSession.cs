@@ -436,6 +436,7 @@ public sealed class UiSession : IDisposable
     {
         inputNode.Text = newText;
         inputNode.CaretIndex = Math.Clamp(inputNode.CaretIndex, 0, newText.Length);
+        inputNode.SelectionAnchor = Math.Clamp(inputNode.SelectionAnchor, 0, newText.Length);
 
         if (inputNode.CompiledBindSetter is not null)
         {

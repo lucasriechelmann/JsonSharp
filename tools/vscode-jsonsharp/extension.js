@@ -7,7 +7,12 @@ const path = require('path');
 const fs = require('fs');
 const readline = require('readline');
 const { registerIntelliSense } = require('./intellisense');
-const { computeJsoncEdit } = require('./jsoncEditor');
+const {
+  computeJsoncEdit,
+  computeInsertChildEdit,
+  computeDeleteNodeEdit,
+  computeMoveNodeEdit
+} = require('./jsoncEditor');
 
 /**
  * Persistent NDJSON client communicating with tools/JsonSharp.PreviewHost (.NET 11 + SkiaSharp).
@@ -221,6 +226,15 @@ class VisualizerPanelManager {
           case 'editNodeProperty':
             await this.applyVisualPropertyEdit(msg);
             break;
+          case 'insertWidget':
+            await this.applyInsertWidget(msg);
+            break;
+          case 'deleteNode':
+            await this.applyDeleteNode(Number(msg.sourceLine));
+            break;
+          case 'moveNode':
+            await this.applyMoveNode(Number(msg.sourceLine), Number(msg.direction));
+            break;
         }
       }, null, this.context.subscriptions);
     } else {
@@ -320,6 +334,49 @@ class VisualizerPanelManager {
       msg.value,
       msg.valueType === 'number' ? 'number' : 'string'
     );
+    if (!editSpec) return;
+
+    const wsEdit = new vscode.WorkspaceEdit();
+    const range = new vscode.Range(doc.positionAt(editSpec.start), doc.positionAt(editSpec.end));
+    wsEdit.replace(doc.uri, range, editSpec.text);
+    await vscode.workspace.applyEdit(wsEdit);
+  }
+
+  async applyInsertWidget(msg) {
+    if (!this.currentDocUri || !msg || !msg.widget) return;
+    const doc = await vscode.workspace.openTextDocument(this.currentDocUri);
+    const editSpec = computeInsertChildEdit(
+      doc.getText(),
+      Number(msg.containerLine) || 1,
+      msg.widget
+    );
+    if (!editSpec) return;
+
+    const wsEdit = new vscode.WorkspaceEdit();
+    const range = new vscode.Range(doc.positionAt(editSpec.start), doc.positionAt(editSpec.end));
+    wsEdit.replace(doc.uri, range, editSpec.text);
+    await vscode.workspace.applyEdit(wsEdit);
+  }
+
+  async applyDeleteNode(sourceLine) {
+    if (!this.currentDocUri || !Number.isFinite(sourceLine)) return;
+    const doc = await vscode.workspace.openTextDocument(this.currentDocUri);
+    const editSpec = computeDeleteNodeEdit(doc.getText(), sourceLine);
+    if (!editSpec) {
+      vscode.window.showInformationMessage('Cannot delete the root element.');
+      return;
+    }
+
+    const wsEdit = new vscode.WorkspaceEdit();
+    const range = new vscode.Range(doc.positionAt(editSpec.start), doc.positionAt(editSpec.end));
+    wsEdit.replace(doc.uri, range, editSpec.text);
+    await vscode.workspace.applyEdit(wsEdit);
+  }
+
+  async applyMoveNode(sourceLine, direction) {
+    if (!this.currentDocUri || !Number.isFinite(sourceLine)) return;
+    const doc = await vscode.workspace.openTextDocument(this.currentDocUri);
+    const editSpec = computeMoveNodeEdit(doc.getText(), sourceLine, direction);
     if (!editSpec) return;
 
     const wsEdit = new vscode.WorkspaceEdit();

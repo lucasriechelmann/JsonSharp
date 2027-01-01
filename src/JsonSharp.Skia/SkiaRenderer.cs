@@ -196,6 +196,8 @@ public sealed class SkiaRenderer : IDisposable
                 rect.Bottom - padding.Bottom);
             var buttonStyle = style with { TextAlign = style.TextAlign ?? TextAlign.Center };
             DrawTextBlock(canvas, label, inner, buttonStyle, opacity, defaultColor: UiColor.White, centerVertically: true);
+            if (node.IsFocused)
+                DrawFocusRing(canvas, rect, radius, opacity);
             return;
         }
 
@@ -310,9 +312,29 @@ public sealed class SkiaRenderer : IDisposable
         var caretIndex = Math.Clamp(node.CaretIndex, 0, text.Length);
         var caretOffset = caretIndex > 0 ? font.MeasureText(text[..caretIndex]) : 0f;
         var scrollX = caretOffset > inner.Width - 4f ? caretOffset - (inner.Width - 4f) : 0f;
+        node.TextScrollX = scrollX;
 
         int saveCount = canvas.Save();
         canvas.ClipRect(inner);
+
+        // Selection highlight rectangle
+        if (node.IsFocused && node.HasSelection && text.Length > 0)
+        {
+            var selStart = Math.Clamp(node.SelectionStart, 0, text.Length);
+            var selEnd = Math.Clamp(node.SelectionEnd, 0, text.Length);
+            var x1 = inner.Left + (selStart > 0 ? font.MeasureText(text[..selStart]) : 0f) - scrollX;
+            var x2 = inner.Left + font.MeasureText(text[..selEnd]) - scrollX;
+            var selTop = inner.Top + (inner.Height - fontSize * 1.25f) / 2f;
+            var selBot = selTop + fontSize * 1.25f;
+
+            using var selPaint = new SKPaint
+            {
+                Color = new SKColor(137, 180, 250, (byte)(95 * opacity)),
+                Style = SKPaintStyle.Fill,
+                IsAntialias = true
+            };
+            canvas.DrawRoundRect(new SKRect(x1, selTop, x2, selBot), 3f, 3f, selPaint);
+        }
 
         if (!string.IsNullOrEmpty(display))
         {
@@ -382,6 +404,9 @@ public sealed class SkiaRenderer : IDisposable
             var labelRect = new SKRect(trackRect.Right + 10f, rect.Top, rect.Right, rect.Bottom);
             DrawTextBlock(canvas, node.Label, labelRect, style, opacity, defaultColor: UiColor.White, centerVertically: true);
         }
+
+        if (node.IsFocused)
+            DrawFocusRing(canvas, trackRect, trackH / 2f, opacity);
     }
 
     private void DrawSlider(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
@@ -411,6 +436,22 @@ public sealed class SkiaRenderer : IDisposable
 
         using var thumbPaint = new SKPaint { Color = ToSkColor(UiColor.White, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
         canvas.DrawCircle(thumbX, midY, node.IsPressed ? thumbR + 1.5f : thumbR, thumbPaint);
+
+        if (node.IsFocused)
+            DrawFocusRing(canvas, new SKRect(thumbX - thumbR - 2f, midY - thumbR - 2f, thumbX + thumbR + 2f, midY + thumbR + 2f), thumbR + 2f, opacity);
+    }
+
+    private static void DrawFocusRing(SKCanvas canvas, SKRect rect, float radius, float opacity)
+    {
+        var ring = new SKRect(rect.Left - 2f, rect.Top - 2f, rect.Right + 2f, rect.Bottom + 2f);
+        using var ringPaint = new SKPaint
+        {
+            Color = new SKColor(137, 180, 250, (byte)(220 * opacity)),
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 2f,
+            IsAntialias = true
+        };
+        canvas.DrawRoundRect(ring, radius + 2f, radius + 2f, ringPaint);
     }
 
     private void DrawTextBlock(

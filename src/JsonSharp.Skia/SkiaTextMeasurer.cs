@@ -94,6 +94,24 @@ public sealed class SkiaTextMeasurer : ITextMeasurer, IDisposable
         return new Size(MathF.Ceiling(maxW), MathF.Ceiling(lines.Count * lineHeight));
     }
 
+    public int GetCaretIndexAtX(string text, float localX, float fontSize, FontWeight fontWeight, string? fontFamily)
+    {
+        if (string.IsNullOrEmpty(text) || localX <= 0f)
+            return 0;
+
+        using var font = CreateFont(fontSize, fontWeight, fontFamily, text);
+        float prevW = 0f;
+        for (int i = 1; i <= text.Length; i++)
+        {
+            var curW = font.MeasureText(text[..i]);
+            var mid = (prevW + curW) * 0.5f;
+            if (localX < mid)
+                return i - 1;
+            prevW = curW;
+        }
+        return text.Length;
+    }
+
     public static float GetLineHeight(SKFont font, float fontSize)
     {
         var metrics = font.Metrics;

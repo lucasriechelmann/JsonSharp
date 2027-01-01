@@ -319,8 +319,12 @@ public sealed class TreeReconciler
             prev.Placeholder = next.Placeholder;
             prev.Src = next.Src;
             prev.Fit = next.Fit;
-            if (prev.IsFocusable)
-                prev.CaretIndex = Math.Clamp(prev.CaretIndex, 0, (prev.Text ?? string.Empty).Length);
+            if (prev.IsTextInput)
+            {
+                var len = (prev.Text ?? string.Empty).Length;
+                prev.CaretIndex = Math.Clamp(prev.CaretIndex, 0, len);
+                prev.SelectionAnchor = Math.Clamp(prev.SelectionAnchor, 0, len);
+            }
             layoutDirty = true;
             paintDirty = true;
             nodeChanged = true;
