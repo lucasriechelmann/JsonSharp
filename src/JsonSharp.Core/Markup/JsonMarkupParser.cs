@@ -97,6 +97,17 @@ public static class JsonMarkupParser
         float? min = null;
         float? max = null;
         float? step = null;
+        string? indeterminateExpr = null;
+        string? direction = null;
+        string? orientation = null;
+        int? rows = null;
+        bool? wrap = null;
+        bool? revealToggle = null;
+        string? valueExpr = null;
+        string? format = null;
+        bool? showLabel = null;
+        float? size = null;
+        string? variant = null;
         UiStyle style = UiStyle.Empty;
         Dictionary<string, string>? dynamicStyle = null;
         UiStyle? hoverStyle = null;
@@ -248,6 +259,7 @@ public static class JsonMarkupParser
                     ariaLabel = ExpectString(prop.Value, propPath);
                     break;
                 case "options":
+                case "tabs":
                     options = ParseSelectOptions(prop.Value, propPath);
                     break;
                 case "min":
@@ -258,6 +270,45 @@ public static class JsonMarkupParser
                     break;
                 case "step":
                     step = ParseFloat(prop.Value, propPath);
+                    break;
+                case "indeterminate":
+                    indeterminateExpr = prop.Value.ValueKind switch
+                    {
+                        JsonValueKind.True => "true",
+                        JsonValueKind.False => "false",
+                        JsonValueKind.String => prop.Value.GetString(),
+                        _ => throw new MarkupParseException($"Expected boolean or expression string for '{propPath}'.", propPath)
+                    };
+                    break;
+                case "direction":
+                    direction = ExpectString(prop.Value, propPath);
+                    break;
+                case "orientation":
+                    orientation = ExpectString(prop.Value, propPath);
+                    break;
+                case "rows":
+                    rows = Math.Max(1, (int)MathF.Round(ParseFloat(prop.Value, propPath)));
+                    break;
+                case "wrap":
+                    wrap = prop.Value.ValueKind == JsonValueKind.True;
+                    break;
+                case "revealtoggle":
+                    revealToggle = prop.Value.ValueKind == JsonValueKind.True;
+                    break;
+                case "value":
+                    valueExpr = ExpectStringOrNumber(prop.Value, propPath);
+                    break;
+                case "format":
+                    format = ExpectString(prop.Value, propPath);
+                    break;
+                case "showlabel":
+                    showLabel = prop.Value.ValueKind == JsonValueKind.True;
+                    break;
+                case "size":
+                    size = MathF.Max(8f, ParseFloat(prop.Value, propPath));
+                    break;
+                case "variant":
+                    variant = ExpectString(prop.Value, propPath);
                     break;
                 case "onclick":
                     onClick = ExpectString(prop.Value, propPath);
@@ -402,6 +453,18 @@ public static class JsonMarkupParser
             Min = min,
             Max = max,
             Step = step,
+            Indeterminate = indeterminateExpr,
+            Direction = direction,
+            Orientation = orientation,
+            Rows = rows,
+            MaxLength = valMaxLen,
+            Wrap = wrap,
+            RevealToggle = revealToggle,
+            ValueExpr = valueExpr,
+            Format = format,
+            ShowLabel = showLabel,
+            Size = size,
+            Variant = variant,
             Style = style,
             DynamicStyle = dynamicStyle,
             HoverStyle = hoverStyle,

@@ -23,10 +23,19 @@ public sealed class ComponentRegistry
         RegisterBuiltIn("Box", "Generic container/card box with background, border, padding, and alignment.", true, ["style", "hoverStyle", "pressedStyle", "onClick"]);
         RegisterBuiltIn("Text", "Renders styled text with optional {{expression}} interpolation.", false, ["text", "style"]);
         RegisterBuiltIn("Button", "Interactive clickable button supporting label or child elements, hoverStyle, pressedStyle, and onClick.", true, ["label", "text", "onClick", "style", "hoverStyle", "pressedStyle"]);
-        RegisterBuiltIn("TextInput", "Editable text input with focus ring, caret, placeholder, two-way 'bind', and 'onSubmit'.", false, ["bind", "placeholder", "onSubmit", "style", "hoverStyle", "focusStyle"]);
+        RegisterBuiltIn("TextInput", "Editable text input with focus ring, caret, placeholder, two-way 'bind', and 'onSubmit'.", false, ["bind", "placeholder", "onSubmit", "maxLength", "style", "hoverStyle", "focusStyle"]);
+        RegisterBuiltIn("TextArea", "Multi-line scrollable text editor with wrapping, line-aware caret/selection, and undo/redo.", false, ["bind", "placeholder", "rows", "maxLength", "wrap", "onSubmit", "style", "hoverStyle", "focusStyle"]);
+        RegisterBuiltIn("PasswordInput", "Masked password text input with optional reveal eye toggle.", false, ["bind", "placeholder", "revealToggle", "maxLength", "onSubmit", "style", "hoverStyle", "focusStyle"]);
+        RegisterBuiltIn("NumberInput", "Numeric input field with min/max/step validation and +/- stepper controls.", false, ["bind", "value", "min", "max", "step", "format", "placeholder", "onSubmit", "style", "hoverStyle", "focusStyle"]);
         RegisterBuiltIn("Toggle", "Animated pill toggle switch bound to a bool or State<bool>.", false, ["bind", "label", "onClick", "style"]);
+        RegisterBuiltIn("Checkbox", "Checkable box with optional label, indeterminate state, and two-way 'bind'.", false, ["bind", "label", "indeterminate", "onClick", "style"]);
+        RegisterBuiltIn("RadioGroup", "Single-selection radio option group supporting row or column direction.", false, ["bind", "options", "direction", "onClick", "style"]);
         RegisterBuiltIn("Slider", "Draggable numeric slider bound to a number or State<int/float/double>.", false, ["bind", "min", "max", "step", "style"]);
         RegisterBuiltIn("Select", "Dropdown selector bound to a string or State<string> with 'options' list.", false, ["bind", "options", "placeholder", "style", "hoverStyle", "focusStyle"]);
+        RegisterBuiltIn("ProgressBar", "Horizontal progress bar with determinate value/max, indeterminate shimmer, and optional percent label.", false, ["value", "bind", "max", "indeterminate", "showLabel", "style"]);
+        RegisterBuiltIn("Spinner", "Animated rotating circular loading spinner.", false, ["size", "strokeWidth", "style"]);
+        RegisterBuiltIn("Tabs", "Tab navigation bar supporting 'underline' or 'pill' variants bound to active tab value.", false, ["bind", "options", "tabs", "variant", "onClick", "style"]);
+        RegisterBuiltIn("Divider", "Horizontal or vertical hairline separator with optional centered label.", false, ["orientation", "direction", "label", "style"]);
         RegisterBuiltIn("Image", "Renders PNG/JPEG/WebP image from 'src' with fit ('contain', 'cover', 'fill').", false, ["src", "fit", "style"]);
         RegisterBuiltIn("Svg", "Renders crisp DPI-independent vector SVG path data ('path', 'viewBox', 'strokeWidth', 'fill', 'style.color').", false, ["path", "viewBox", "strokeWidth", "fill", "style"]);
         RegisterBuiltIn("Modal", "Full-viewport dim backdrop overlay that centers its child dialog on top of all content.", true, ["if", "onClose", "style"]);
@@ -35,6 +44,7 @@ public sealed class ComponentRegistry
         RegisterBuiltIn("Table", "Virtualized sortable DataTable with sticky headers, row selection, and column alignment.", false, ["items", "columns", "rowHeight", "headerHeight", "sortBy", "sortDir", "selectedRow", "rowKey", "onSort", "onRowClick", "style"]);
         RegisterBuiltIn("Spacer", "Flexible empty space that expands (flex: 1 by default) inside Row or Column.", false, ["style"]);
         RegisterBuiltIn("Slot", "Placeholder inside reusable components where caller children are projected.", false, []);
+        RegisterBuiltIn("RouterOutlet", "Renders the active page mapped on UiSession.Router.", false, ["id", "style"]);
     }
 
     public IReadOnlyCollection<ComponentDescriptor> Descriptors => _descriptors.Values;

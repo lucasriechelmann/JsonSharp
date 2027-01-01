@@ -15,7 +15,14 @@ public readonly record struct PointerUpdateResult(
     UiNode? TableSortNode = null,
     string? TableSortColumnKey = null,
     UiNode? TableRowNode = null,
-    int TableRowIndex = -1);
+    int TableRowIndex = -1,
+    UiNode? RadioNode = null,
+    string? RadioOptionValue = null,
+    UiNode? TabNode = null,
+    string? TabValue = null,
+    UiNode? NumberStepNode = null,
+    int NumberStepDelta = 0,
+    UiNode? PasswordToggleNode = null);
 
 public sealed class HitTester
 {
@@ -23,6 +30,8 @@ public sealed class HitTester
     private UiNode? _hovered;
     private UiNode? _pressed;
     private UiNode? _focused;
+    private UiNode? _focusBeforeModal;
+    private UiNode? _activeModal;
     private UiNode? _draggingSlider;
     private UiNode? _selectingInput;
     private UiNode? _hoveredTable;
@@ -414,14 +423,39 @@ public sealed class HitTester
             return new PointerUpdateResult(paintDirty, layoutDirty);
         }
 
-        if (hit.IsTextInput)
+        if (hit.IsPasswordInput && hit.RevealToggle && x >= hit.Bounds.Right - 34f)
+        {
+            return new PointerUpdateResult(true, layoutDirty, PasswordToggleNode: hit);
+        }
+
+        if (hit.IsNumberInput && x >= hit.Bounds.Right - 52f)
+        {
+            var delta = x >= hit.Bounds.Right - 26f ? 1 : -1;
+            return new PointerUpdateResult(true, layoutDirty, NumberStepNode: hit, NumberStepDelta: delta);
+        }
+
+        if (hit.IsRadioGroup && hit.Options.Count > 0)
+        {
+            var optVal = HitTestRadioOption(hit, x, y);
+            if (optVal is not null)
+                return new PointerUpdateResult(true, layoutDirty, RadioNode: hit, RadioOptionValue: optVal);
+        }
+
+        if (hit.IsTabs && hit.Options.Count > 0)
+        {
+            var tabVal = HitTestTabOption(hit, x);
+            if (tabVal is not null)
+                return new PointerUpdateResult(true, layoutDirty, TabNode: hit, TabValue: tabVal);
+        }
+
+        if (hit.IsTextEditable)
         {
             var now = DateTime.UtcNow;
             var isDoubleClick = ReferenceEquals(hit, _lastClickNode) && (now - _lastClickUtc).TotalMilliseconds < 380;
             _lastClickUtc = now;
             _lastClickNode = hit;
 
-            var idx = ComputeCaretIndex(hit, x);
+            var idx = hit.IsTextArea ? ComputeTextAreaCaretIndex(hit, x, y) : ComputeCaretIndex(hit, x);
             if (isDoubleClick)
             {
                 SelectWordAround(hit, idx);
@@ -525,14 +559,46 @@ public sealed class HitTester
 
         _focused = next;
         _focused.IsFocused = true;
-        if (_focused.IsTextInput)
+        if (_focused.IsTextEditable)
         {
             var len = (_focused.Text ?? string.Empty).Length;
             _focused.SelectionAnchor = 0;
-            _focused.CaretIndex = len; // Select-all on Tab into TextInput (standard desktop UX!)
+            _focused.CaretIndex = len; // Select-all on Tab into editable inputs (standard desktop UX!)
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Enforces modal focus trapping: saves pre-modal focus when a modal opens and restores it when dismissed.
+    /// </summary>
+    public bool SyncModalFocus(UiNode? root)
+    {
+        var modal = FindTopmostModal(root);
+        if (ReferenceEquals(modal, _activeModal))
+            return false;
+
+        if (modal is not null && _activeModal is null)
+        {
+            // Entering modal: remember previous focus and move focus inside modal if possible
+            _focusBeforeModal = _focused;
+            _activeModal = modal;
+            var modalFocusables = new List<UiNode>();
+            CollectFocusables(modal, modalFocusables, ignoreModals: false);
+            return SetFocus(modalFocusables.Count > 0 ? modalFocusables[0] : null);
+        }
+
+        if (modal is null && _activeModal is not null)
+        {
+            // Exiting modal: restore previous focus if still valid
+            _activeModal = null;
+            var restore = _focusBeforeModal is { IsFocusable: true } ? _focusBeforeModal : null;
+            _focusBeforeModal = null;
+            return SetFocus(restore);
+        }
+
+        _activeModal = modal;
+        return false;
     }
 
     public bool SetFocus(UiNode? target)
@@ -578,7 +644,8 @@ public sealed class HitTester
 
     private int ComputeCaretIndex(UiNode input, float pointerX)
     {
-        var text = input.Text ?? string.Empty;
+        var raw = input.Text ?? string.Empty;
+        var text = input.IsPasswordInput && !input.IsPasswordVisible ? new string('•', raw.Length) : raw;
         if (text.Length == 0 || _textMeasurer is null)
             return text.Length;
 
@@ -591,6 +658,89 @@ public sealed class HitTester
             style.FontSize ?? 15f,
             style.FontWeight ?? FontWeight.Normal,
             style.FontFamily);
+    }
+
+    private int ComputeTextAreaCaretIndex(UiNode area, float pointerX, float pointerY)
+    {
+        var text = area.Text ?? string.Empty;
+        if (text.Length == 0 || _textMeasurer is null)
+            return 0;
+
+        var style = area.ResolveRenderStyle();
+        var pad = style.Padding ?? new Thickness(10f, 14f);
+        var fontSize = style.FontSize ?? 15f;
+        var lineH = fontSize * 1.4f;
+        var localY = MathF.Max(0f, pointerY - (area.Bounds.Y + pad.Top) + area.ScrollOffsetY);
+        var targetLine = (int)(localY / lineH);
+
+        var lines = text.Split('\n');
+        targetLine = Math.Clamp(targetLine, 0, lines.Length - 1);
+
+        int offset = 0;
+        for (int i = 0; i < targetLine; i++)
+            offset += lines[i].Length + 1;
+
+        var localX = MathF.Max(0f, pointerX - (area.Bounds.X + pad.Left));
+        var col = _textMeasurer.GetCaretIndexAtX(
+            lines[targetLine],
+            localX,
+            fontSize,
+            style.FontWeight ?? FontWeight.Normal,
+            style.FontFamily);
+        return Math.Clamp(offset + col, 0, text.Length);
+    }
+
+    private string? HitTestRadioOption(UiNode node, float x, float y)
+    {
+        var style = node.ResolveRenderStyle();
+        var isRow = string.Equals(node.Direction, "row", StringComparison.OrdinalIgnoreCase);
+        var gap = style.Gap ?? (isRow ? 16f : 8f);
+        var fontSize = style.FontSize ?? 15f;
+        var weight = style.FontWeight ?? FontWeight.Normal;
+
+        float cursorX = node.Bounds.X;
+        float cursorY = node.Bounds.Y;
+        foreach (var opt in node.Options)
+        {
+            var sz = _textMeasurer?.MeasureText(opt.Label, fontSize, weight, style.FontFamily, float.PositiveInfinity)
+                     ?? new Size(opt.Label.Length * fontSize * 0.55f, fontSize * 1.3f);
+            var itemW = 18f + 8f + sz.Width;
+            var itemH = MathF.Max(22f, sz.Height);
+
+            if (isRow)
+            {
+                if (x >= cursorX - 4f && x <= cursorX + itemW + 4f)
+                    return opt.Value;
+                cursorX += itemW + gap;
+            }
+            else
+            {
+                if (y >= cursorY - 2f && y <= cursorY + itemH + 2f)
+                    return opt.Value;
+                cursorY += itemH + gap;
+            }
+        }
+        return null;
+    }
+
+    private string? HitTestTabOption(UiNode node, float x)
+    {
+        var style = node.ResolveRenderStyle();
+        var gap = style.Gap ?? 4f;
+        var fontSize = style.FontSize ?? 14f;
+        var weight = style.FontWeight ?? FontWeight.Medium;
+
+        float cursorX = node.Bounds.X;
+        foreach (var opt in node.Options)
+        {
+            var sz = _textMeasurer?.MeasureText(opt.Label, fontSize, weight, style.FontFamily, float.PositiveInfinity)
+                     ?? new Size(opt.Label.Length * fontSize * 0.55f, fontSize * 1.3f);
+            var tabW = sz.Width + 24f;
+            if (x >= cursorX && x <= cursorX + tabW)
+                return opt.Value;
+            cursorX += tabW + gap;
+        }
+        return null;
     }
 
     private static void SelectWordAround(UiNode input, int idx)

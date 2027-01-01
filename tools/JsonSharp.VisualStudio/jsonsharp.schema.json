@@ -29,9 +29,18 @@
             "Text",
             "Button",
             "TextInput",
+            "TextArea",
+            "PasswordInput",
+            "NumberInput",
             "Toggle",
+            "Checkbox",
+            "RadioGroup",
             "Slider",
             "Select",
+            "ProgressBar",
+            "Spinner",
+            "Tabs",
+            "Divider",
             "Image",
             "Svg",
             "Modal",
@@ -39,7 +48,8 @@
             "VirtualList",
             "Table",
             "Spacer",
-            "Slot"
+            "Slot",
+            "RouterOutlet"
           ]
         },
         {
@@ -223,19 +233,87 @@
     },
     "options": {
       "type": "array",
-      "description": "Option strings or { value, label } objects for Select dropdown."
+      "description": "Option strings or { value, label } objects for Select, RadioGroup, or Tabs."
+    },
+    "tabs": {
+      "type": "array",
+      "description": "Alias for \u0027options\u0027 on Tabs widget."
     },
     "min": {
       "type": "number",
-      "description": "Minimum value for Slider."
+      "description": "Minimum value for Slider or NumberInput."
     },
     "max": {
       "type": "number",
-      "description": "Maximum value for Slider."
+      "description": "Maximum value for Slider, NumberInput, or ProgressBar."
     },
     "step": {
       "type": "number",
-      "description": "Step increment for Slider."
+      "description": "Step increment for Slider or NumberInput."
+    },
+    "value": {
+      "description": "Numeric value or {{expression}} for ProgressBar or NumberInput."
+    },
+    "indeterminate": {
+      "description": "Boolean or {{expression}} for indeterminate Checkbox or ProgressBar state.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "direction": {
+      "type": "string",
+      "enum": [
+        "row",
+        "column"
+      ],
+      "description": "Layout direction for RadioGroup (\u0027row\u0027 or \u0027column\u0027)."
+    },
+    "orientation": {
+      "type": "string",
+      "enum": [
+        "horizontal",
+        "vertical"
+      ],
+      "description": "Orientation for Divider (\u0027horizontal\u0027 or \u0027vertical\u0027)."
+    },
+    "rows": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Visible line count for TextArea."
+    },
+    "wrap": {
+      "type": "boolean",
+      "description": "Whether TextArea wraps long lines (default true)."
+    },
+    "revealToggle": {
+      "type": "boolean",
+      "description": "Show password visibility eye toggle button on PasswordInput (default true)."
+    },
+    "format": {
+      "type": "string",
+      "description": "Numeric display format string for NumberInput (e.g. \u0027F2\u0027, \u00270.##\u0027)."
+    },
+    "showLabel": {
+      "type": "boolean",
+      "description": "Show percentage label on ProgressBar."
+    },
+    "size": {
+      "type": "number",
+      "minimum": 8,
+      "description": "Diameter in pixels for Spinner."
+    },
+    "variant": {
+      "type": "string",
+      "enum": [
+        "underline",
+        "pill"
+      ],
+      "description": "Visual variant for Tabs (\u0027underline\u0027 or \u0027pill\u0027)."
     },
     "onClick": {
       "type": "string",
@@ -368,9 +446,18 @@
                 "Text",
                 "Button",
                 "TextInput",
+                "TextArea",
+                "PasswordInput",
+                "NumberInput",
                 "Toggle",
+                "Checkbox",
+                "RadioGroup",
                 "Slider",
                 "Select",
+                "ProgressBar",
+                "Spinner",
+                "Tabs",
+                "Divider",
                 "Image",
                 "Svg",
                 "Modal",
@@ -378,7 +465,8 @@
                 "VirtualList",
                 "Table",
                 "Spacer",
-                "Slot"
+                "Slot",
+                "RouterOutlet"
               ]
             },
             {
@@ -562,19 +650,87 @@
         },
         "options": {
           "type": "array",
-          "description": "Option strings or { value, label } objects for Select dropdown."
+          "description": "Option strings or { value, label } objects for Select, RadioGroup, or Tabs."
+        },
+        "tabs": {
+          "type": "array",
+          "description": "Alias for \u0027options\u0027 on Tabs widget."
         },
         "min": {
           "type": "number",
-          "description": "Minimum value for Slider."
+          "description": "Minimum value for Slider or NumberInput."
         },
         "max": {
           "type": "number",
-          "description": "Maximum value for Slider."
+          "description": "Maximum value for Slider, NumberInput, or ProgressBar."
         },
         "step": {
           "type": "number",
-          "description": "Step increment for Slider."
+          "description": "Step increment for Slider or NumberInput."
+        },
+        "value": {
+          "description": "Numeric value or {{expression}} for ProgressBar or NumberInput."
+        },
+        "indeterminate": {
+          "description": "Boolean or {{expression}} for indeterminate Checkbox or ProgressBar state.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "row",
+            "column"
+          ],
+          "description": "Layout direction for RadioGroup (\u0027row\u0027 or \u0027column\u0027)."
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "horizontal",
+            "vertical"
+          ],
+          "description": "Orientation for Divider (\u0027horizontal\u0027 or \u0027vertical\u0027)."
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Visible line count for TextArea."
+        },
+        "wrap": {
+          "type": "boolean",
+          "description": "Whether TextArea wraps long lines (default true)."
+        },
+        "revealToggle": {
+          "type": "boolean",
+          "description": "Show password visibility eye toggle button on PasswordInput (default true)."
+        },
+        "format": {
+          "type": "string",
+          "description": "Numeric display format string for NumberInput (e.g. \u0027F2\u0027, \u00270.##\u0027)."
+        },
+        "showLabel": {
+          "type": "boolean",
+          "description": "Show percentage label on ProgressBar."
+        },
+        "size": {
+          "type": "number",
+          "minimum": 8,
+          "description": "Diameter in pixels for Spinner."
+        },
+        "variant": {
+          "type": "string",
+          "enum": [
+            "underline",
+            "pill"
+          ],
+          "description": "Visual variant for Tabs (\u0027underline\u0027 or \u0027pill\u0027)."
         },
         "onClick": {
           "type": "string",

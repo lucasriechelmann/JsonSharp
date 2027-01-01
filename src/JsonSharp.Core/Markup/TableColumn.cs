@@ -1,11 +1,20 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using JsonSharp.Core.Layout;
 using JsonSharp.Core.Styling;
 
 namespace JsonSharp.Core.Markup;
+
+/// <summary>
+/// Optional zero-reflection accessor interface for NativeAOT-friendly <c>Table</c> row models.
+/// </summary>
+public interface ITableRowAccessor
+{
+    object? GetCellValue(string columnKey);
+}
 
 public sealed record TableColumn(
     string Key,
@@ -141,6 +150,9 @@ public static class TableValueAccessor
         if (row is null || string.IsNullOrEmpty(key))
             return null;
 
+        if (row is ITableRowAccessor accessor)
+            return accessor.GetCellValue(key);
+
         if (row is IDictionary<string, object?> dict)
         {
             if (dict.TryGetValue(key, out var dv)) return dv;
@@ -163,11 +175,15 @@ public static class TableValueAccessor
             return null;
         }
 
-        var prop = PropCache.GetOrAdd((row.GetType(), key), static k =>
-            k.Item1.GetProperty(k.Item2, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase));
-
+        var prop = GetCachedProperty(row.GetType(), key);
         return prop?.GetValue(row);
     }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Dynamic Table row lookup falls back to reflection when ITableRowAccessor/IDictionary is not implemented.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2080", Justification = "Dynamic Table row lookup falls back to reflection when ITableRowAccessor/IDictionary is not implemented.")]
+    private static PropertyInfo? GetCachedProperty(Type type, string key) =>
+        PropCache.GetOrAdd((type, key), static k =>
+            k.Item1.GetProperty(k.Item2, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase));
 
     public static string GetCellText(object? row, string key)
     {

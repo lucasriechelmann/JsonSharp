@@ -53,6 +53,18 @@ public sealed record ElementTemplate
     public float? Min { get; init; }
     public float? Max { get; init; }
     public float? Step { get; init; }
+    public string? Indeterminate { get; init; }
+    public string? Direction { get; init; }
+    public string? Orientation { get; init; }
+    public int? Rows { get; init; }
+    public int? MaxLength { get; init; }
+    public bool? Wrap { get; init; }
+    public bool? RevealToggle { get; init; }
+    public string? ValueExpr { get; init; }
+    public string? Format { get; init; }
+    public bool? ShowLabel { get; init; }
+    public float? Size { get; init; }
+    public string? Variant { get; init; }
     public UiStyle Style { get; init; } = UiStyle.Empty;
     public IReadOnlyDictionary<string, string>? DynamicStyle { get; init; }
     public UiStyle? HoverStyle { get; init; }

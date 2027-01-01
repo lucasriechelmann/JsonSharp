@@ -152,6 +152,18 @@ public sealed class ElementBuilder
     private float? _step;
     private bool? _isChecked;
     private float? _numericValue;
+    private bool _isIndeterminate;
+    private string? _direction;
+    private string? _orientation;
+    private int? _rows;
+    private int? _maxLength;
+    private bool? _wrap;
+    private bool? _revealToggle;
+    private string? _valueExpr;
+    private string? _format;
+    private bool? _showLabel;
+    private float? _controlSize;
+    private string? _variant;
     private Dictionary<string, string>? _props;
 
     private Action? _compiledOnClick;
@@ -263,6 +275,19 @@ public sealed class ElementBuilder
     public ElementBuilder Min(float min) { _min = min; return this; }
     public ElementBuilder Max(float max) { _max = max; return this; }
     public ElementBuilder Step(float step) { _step = step; return this; }
+    public ElementBuilder Indeterminate(bool indeterminate = true) { _isIndeterminate = indeterminate; return this; }
+    public ElementBuilder Direction(string direction) { _direction = direction; return this; }
+    public ElementBuilder Orientation(string orientation) { _orientation = orientation; return this; }
+    public ElementBuilder Rows(int rows) { _rows = Math.Max(1, rows); return this; }
+    public ElementBuilder MaxLength(int maxLength) { _maxLength = Math.Max(1, maxLength); return this; }
+    public ElementBuilder Wrap(bool wrap = true) { _wrap = wrap; return this; }
+    public ElementBuilder RevealToggle(bool enabled = true) { _revealToggle = enabled; return this; }
+    public ElementBuilder Value(float value) { _numericValue = value; return this; }
+    public ElementBuilder Value(string valueExpr) { _valueExpr = valueExpr; return this; }
+    public ElementBuilder Format(string format) { _format = format; return this; }
+    public ElementBuilder ShowLabel(bool show = true) { _showLabel = show; return this; }
+    public ElementBuilder ControlSize(float px) { _controlSize = MathF.Max(8f, px); return this; }
+    public ElementBuilder Variant(string variant) { _variant = variant; return this; }
     public ElementBuilder Options(IEnumerable<SelectOption> options) { _options = options.ToList(); return this; }
     public ElementBuilder Option(string value, string? label = null)
     {
@@ -513,6 +538,18 @@ public sealed class ElementBuilder
         Min = _min,
         Max = _max,
         Step = _step,
+        Indeterminate = _isIndeterminate ? "true" : null,
+        Direction = _direction,
+        Orientation = _orientation,
+        Rows = _rows,
+        MaxLength = _maxLength,
+        Wrap = _wrap,
+        RevealToggle = _revealToggle,
+        ValueExpr = _valueExpr ?? _numericValue?.ToString(CultureInfo.InvariantCulture),
+        Format = _format,
+        ShowLabel = _showLabel,
+        Size = _controlSize,
+        Variant = _variant,
         Style = _style.Static,
         DynamicStyle = _style.Dynamic,
         HoverStyle = _hoverStyle?.Static,
@@ -579,20 +616,27 @@ public sealed class ElementBuilder
 
         if (!string.IsNullOrWhiteSpace(_bind) && state is not null)
         {
-            if (typeLower is "textinput" or "select")
+            if (typeLower is "textinput" or "textarea" or "passwordinput" or "select" or "radiogroup" or "tabs")
             {
                 textValue = ExpressionEvaluator.Evaluate(_bind, state, emptyScope)?.ToString() ?? string.Empty;
             }
-            else if (typeLower == "toggle")
+            else if (typeLower is "toggle" or "checkbox")
             {
                 isChecked = ExpressionEvaluator.EvaluateBool(_bind, state, emptyScope);
             }
-            else if (typeLower == "slider")
+            else if (typeLower is "slider" or "progressbar" or "numberinput")
             {
                 var bound = ExpressionEvaluator.Evaluate(_bind, state, emptyScope);
                 if (bound is IConvertible conv)
                     numericValue = Convert.ToSingle(conv, CultureInfo.InvariantCulture);
             }
+        }
+
+        if (typeLower == "numberinput" && textValue is null)
+        {
+            textValue = !string.IsNullOrWhiteSpace(_format)
+                ? numericValue.ToString(_format, CultureInfo.InvariantCulture)
+                : numericValue.ToString("G", CultureInfo.InvariantCulture);
         }
 
         IReadOnlyList<object?> tableItems = _tableItems ?? [];
@@ -646,9 +690,20 @@ public sealed class ElementBuilder
             IsChecked = isChecked,
             ToggleProgress = isChecked ? 1f : 0f,
             NumericValue = numericValue,
-            Min = _min ?? 0f,
-            Max = _max ?? 100f,
+            Min = _min ?? (typeLower == "numberinput" ? float.NegativeInfinity : 0f),
+            Max = _max ?? (typeLower == "numberinput" ? float.PositiveInfinity : 100f),
             Step = _step ?? 1f,
+            IsIndeterminate = _isIndeterminate,
+            Direction = _direction,
+            Orientation = _orientation ?? _direction,
+            Rows = _rows ?? 4,
+            MaxLength = _maxLength,
+            WrapText = _wrap ?? true,
+            RevealToggle = _revealToggle ?? true,
+            Format = _format,
+            ShowLabel = _showLabel ?? false,
+            ControlSize = _controlSize ?? 24f,
+            Variant = _variant,
             Style = evaluatedStyle,
             HoverStyle = evaluatedHover,
             PressedStyle = evaluatedPressed,

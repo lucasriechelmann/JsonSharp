@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using JsonSharp.Core;
 using JsonSharp.Core.Layout;
+using JsonSharp.Skia.Platform;
 using Silk.NET.Core.Loader;
 using Silk.NET.Input;
 using Silk.NET.Maths;
@@ -16,10 +17,27 @@ public sealed class SkiaWindowOptions
     public string Title { get; init; } = "JsonSharp";
     public int Width { get; init; } = 900;
     public int Height { get; init; } = 640;
+    public int? MinWidth { get; init; }
+    public int? MinHeight { get; init; }
+    public int? MaxWidth { get; init; }
+    public int? MaxHeight { get; init; }
+    public bool Resizable { get; init; } = true;
+    public bool StartMaximized { get; init; }
+    public bool CenterOnScreen { get; init; } = true;
+    public string? IconPath { get; init; }
     public bool VSync { get; init; } = true;
+
+    /// <summary>Invoked when the user attempts to close the window; return <c>false</c> to cancel closing.</summary>
+    public Func<bool>? OnClosing { get; init; }
+
+    /// <summary>Invoked when the logical window size changes.</summary>
+    public Action<int, int>? OnResize { get; init; }
+
+    /// <summary>Invoked when the window gains or loses OS focus.</summary>
+    public Action<bool>? OnFocusChanged { get; init; }
 }
 
-public sealed class SkiaApp : IDisposable
+public sealed class SkiaApp : IDisposable, IWindowController
 {
     private readonly UiSession _session;
     private readonly SkiaWindowOptions _options;
@@ -35,6 +53,7 @@ public sealed class SkiaApp : IDisposable
     private GRBackendRenderTarget? _renderTarget;
     private SKSurface? _surface;
     private bool _forceRepaint = true;
+    private bool _isWindowFocused = true;
     private double _caretBlinkTimer;
     private bool _caretVisible = true;
     private UiNode? _dragCandidate;
@@ -45,9 +64,43 @@ public sealed class SkiaApp : IDisposable
     private float _lastMouseX;
     private float _lastMouseY;
 
+    public IWindowController WindowController => this;
+
+    public string Title
+    {
+        get => _window?.Title ?? _options.Title;
+        set { if (_window is not null) _window.Title = value; }
+    }
+
+    public int Width => _window?.Size.X ?? _options.Width;
+    public int Height => _window?.Size.Y ?? _options.Height;
+    public bool IsFocused => _isWindowFocused;
+
+    public void SetSize(int width, int height)
+    {
+        if (_window is null) return;
+        var w = ClampDim(width, _options.MinWidth, _options.MaxWidth);
+        var h = ClampDim(height, _options.MinHeight, _options.MaxHeight);
+        _window.Size = new Vector2D<int>(w, h);
+    }
+
+    public void Minimize() { if (_window is not null) _window.WindowState = WindowState.Minimized; }
+    public void Maximize() { if (_window is not null) _window.WindowState = WindowState.Maximized; }
+    public void Restore() { if (_window is not null) _window.WindowState = WindowState.Normal; }
+    public void Center() { try { _window?.Center(); } catch { } }
+    public void Close() => _window?.Close();
+
+    private static int ClampDim(int val, int? min, int? max)
+    {
+        if (min.HasValue) val = Math.Max(min.Value, val);
+        if (max.HasValue) val = Math.Min(max.Value, val);
+        return Math.Max(64, val);
+    }
+
     public SkiaApp(UiSession session, SkiaWindowOptions? options = null)
     {
         _session = session;
+        _session.NativeDialogs ??= NativeFileDialogs.Default;
         _options = options ?? new SkiaWindowOptions();
         _renderer = new SkiaRenderer(_textMeasurer) { BaseDirectory = session.BaseDirectory };
         _hitTester = new HitTester(_textMeasurer);
@@ -186,7 +239,11 @@ public sealed class SkiaApp : IDisposable
 
         var winOptions = WindowOptions.Default;
         winOptions.Title = _options.Title;
-        winOptions.Size = new Vector2D<int>(_options.Width, _options.Height);
+        winOptions.Size = new Vector2D<int>(
+            ClampDim(_options.Width, _options.MinWidth, _options.MaxWidth),
+            ClampDim(_options.Height, _options.MinHeight, _options.MaxHeight));
+        winOptions.WindowBorder = _options.Resizable ? WindowBorder.Resizable : WindowBorder.Fixed;
+        winOptions.WindowState = _options.StartMaximized ? WindowState.Maximized : WindowState.Normal;
         winOptions.VSync = _options.VSync;
         winOptions.FramesPerSecond = 60;
         winOptions.UpdatesPerSecond = 60;
@@ -196,16 +253,65 @@ public sealed class SkiaApp : IDisposable
 
         _window = Window.Create(winOptions);
         _window.Load += OnLoad;
+        _window.Resize += OnWindowResize;
         _window.FramebufferResize += OnFramebufferResize;
+        _window.FocusChanged += OnWindowFocusChanged;
         _window.Render += OnRender;
         _window.Closing += OnClosing;
 
         _window.Run();
     }
 
+    private void OnWindowResize(Vector2D<int> newSize)
+    {
+        if (_window is null || newSize.X <= 0 || newSize.Y <= 0)
+            return;
+
+        var clampedW = ClampDim(newSize.X, _options.MinWidth, _options.MaxWidth);
+        var clampedH = ClampDim(newSize.Y, _options.MinHeight, _options.MaxHeight);
+        if (clampedW != newSize.X || clampedH != newSize.Y)
+        {
+            _window.Size = new Vector2D<int>(clampedW, clampedH);
+            return;
+        }
+
+        _options.OnResize?.Invoke(newSize.X, newSize.Y);
+    }
+
+    private void OnWindowFocusChanged(bool focused)
+    {
+        _isWindowFocused = focused;
+        _options.OnFocusChanged?.Invoke(focused);
+    }
+
+    private void TryApplyWindowIcon()
+    {
+        if (_window is null || string.IsNullOrWhiteSpace(_options.IconPath) || !File.Exists(_options.IconPath))
+            return;
+
+        try
+        {
+            using var decoded = SKBitmap.Decode(_options.IconPath);
+            if (decoded is null) return;
+            using var rgba = new SKBitmap(decoded.Width, decoded.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+            decoded.CopyTo(rgba, SKColorType.Rgba8888);
+            var bytes = rgba.GetPixelSpan().ToArray();
+            var icon = new Silk.NET.Core.RawImage(rgba.Width, rgba.Height, bytes);
+            _window.SetWindowIcon(ref icon);
+        }
+        catch
+        {
+            // Ignore invalid or unsupported icon formats
+        }
+    }
+
     private void OnLoad()
     {
         if (_window is null) return;
+
+        if (_options.CenterOnScreen && !_options.StartMaximized)
+            Center();
+        TryApplyWindowIcon();
 
         _gl = GL.GetApi(_window);
         _glInterface = GRGlInterface.Create(name =>
@@ -280,11 +386,13 @@ public sealed class SkiaApp : IDisposable
         var logicalViewport = new Size(winSize.X, winSize.Y);
         var animating = _session.TickAnimations((float)Math.Clamp(delta, 0.0, 0.1));
         var sessionUpdated = _session.Update(logicalViewport);
+        if (_hitTester.SyncModalFocus(_session.Root))
+            _forceRepaint = true;
 
         if (animating || _session.Toasts.HasActiveToasts)
             _forceRepaint = true;
 
-        if (_hitTester.FocusedNode is { IsTextInput: true })
+        if (_hitTester.FocusedNode is { IsTextEditable: true })
         {
             _caretBlinkTimer += delta;
             if (_caretBlinkTimer >= 0.53)
@@ -469,6 +577,30 @@ public sealed class SkiaApp : IDisposable
 
         var res = _hitTester.OnPointerDown(_session.Root, mouse.Position.X, mouse.Position.Y);
         ResetCaretBlink();
+        if (res.PasswordToggleNode is not null)
+        {
+            _session.TogglePasswordReveal(res.PasswordToggleNode);
+            _forceRepaint = true;
+            return;
+        }
+        if (res.NumberStepNode is not null && res.NumberStepDelta != 0)
+        {
+            _session.StepNumberInput(res.NumberStepNode, res.NumberStepDelta);
+            _forceRepaint = true;
+            return;
+        }
+        if (res.RadioNode is not null && res.RadioOptionValue is not null)
+        {
+            _session.SelectRadioOption(res.RadioNode, res.RadioOptionValue);
+            _forceRepaint = true;
+            return;
+        }
+        if (res.TabNode is not null && res.TabValue is not null)
+        {
+            _session.SelectTab(res.TabNode, res.TabValue);
+            _forceRepaint = true;
+            return;
+        }
         if (res.SelectedDropdown is not null && res.SelectedOptionValue is not null)
         {
             _session.SelectDropdownOption(res.SelectedDropdown, res.SelectedOptionValue);
@@ -518,7 +650,7 @@ public sealed class SkiaApp : IDisposable
                      (tbl.HoveredRowIndex >= 0 && (!string.IsNullOrEmpty(tbl.OnRowClick) || tbl.CompiledOnRowClick is not null)));
                 mouse.Cursor.StandardCursor = overInteractiveTable ? StandardCursor.Hand : StandardCursor.Arrow;
             }
-            else if (hovered.IsTextInput)
+            else if (hovered.IsTextEditable)
                 mouse.Cursor.StandardCursor = StandardCursor.IBeam;
             else if (hovered.IsInteractive)
                 mouse.Cursor.StandardCursor = StandardCursor.Hand;
@@ -574,7 +706,33 @@ public sealed class SkiaApp : IDisposable
     private void OnKeyChar(IKeyboard keyboard, char c)
     {
         var focused = _hitTester.FocusedNode;
-        if (focused is not { IsTextInput: true } || char.IsControl(c))
+        if (focused is { IsSelect: true } && !char.IsControl(c) && focused.Options.Count > 0)
+        {
+            var ch = c.ToString();
+            for (int i = 0; i < focused.Options.Count; i++)
+            {
+                if (focused.Options[i].Label.StartsWith(ch, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (focused.IsDropdownOpen)
+                    {
+                        focused.HoveredOptionIndex = i;
+                        _session.MarkPaintDirty();
+                    }
+                    else
+                    {
+                        _session.SelectDropdownOption(focused, focused.Options[i].Value);
+                    }
+                    _forceRepaint = true;
+                    return;
+                }
+            }
+            return;
+        }
+
+        if (focused is not { IsTextEditable: true } || char.IsControl(c))
+            return;
+
+        if (focused.IsNumberInput && !(char.IsDigit(c) || c is '-' or '+' or '.'))
             return;
 
         ReplaceSelectionOrInsert(focused, c.ToString());
@@ -620,9 +778,9 @@ public sealed class SkiaApp : IDisposable
             return;
         }
 
-        // Global shortcuts (Ctrl/Alt chords — preserve Ctrl+A/C/V/X inside focused TextInput)
-        var isEditingInput = _hitTester.FocusedNode is { IsTextInput: true };
-        var isTextEditChord = isEditingInput && ctrl && !shift && !alt && key is Key.A or Key.C or Key.V or Key.X;
+        // Global shortcuts (Ctrl/Alt chords — preserve Ctrl+A/C/V/X/Z/Y inside focused text inputs)
+        var isEditingInput = _hitTester.FocusedNode is { IsTextEditable: true };
+        var isTextEditChord = isEditingInput && ctrl && !alt && key is Key.A or Key.C or Key.V or Key.X or Key.Z or Key.Y;
         if ((ctrl || alt) && !isTextEditChord)
         {
             var chord = FormatShortcutChord(ctrl, shift, alt, key);
@@ -646,7 +804,7 @@ public sealed class SkiaApp : IDisposable
         }
 
         var focused = _hitTester.FocusedNode;
-        if (focused is { IsTextInput: true })
+        if (focused is { IsTextEditable: true })
         {
             var current = focused.Text ?? string.Empty;
             var idx = Math.Clamp(focused.CaretIndex, 0, current.Length);
@@ -655,6 +813,16 @@ public sealed class SkiaApp : IDisposable
             {
                 switch (key)
                 {
+                    case Key.Z:
+                        if (shift ? _session.RedoInput(focused) : _session.UndoInput(focused))
+                            _forceRepaint = true;
+                        return;
+
+                    case Key.Y:
+                        if (_session.RedoInput(focused))
+                            _forceRepaint = true;
+                        return;
+
                     case Key.A:
                         focused.SelectionAnchor = 0;
                         focused.CaretIndex = current.Length;
@@ -664,7 +832,7 @@ public sealed class SkiaApp : IDisposable
                         return;
 
                     case Key.C:
-                        if (focused.HasSelection)
+                        if (focused.HasSelection && !focused.IsPasswordInput)
                         {
                             var s = Math.Clamp(focused.SelectionStart, 0, current.Length);
                             var e = Math.Clamp(focused.SelectionEnd, 0, current.Length);
@@ -673,7 +841,7 @@ public sealed class SkiaApp : IDisposable
                         return;
 
                     case Key.X:
-                        if (focused.HasSelection)
+                        if (focused.HasSelection && !focused.IsPasswordInput)
                         {
                             var s = Math.Clamp(focused.SelectionStart, 0, current.Length);
                             var e = Math.Clamp(focused.SelectionEnd, 0, current.Length);
@@ -688,8 +856,10 @@ public sealed class SkiaApp : IDisposable
                             var clip = keyboard.ClipboardText;
                             if (!string.IsNullOrEmpty(clip))
                             {
-                                var singleLine = clip.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
-                                ReplaceSelectionOrInsert(focused, singleLine);
+                                var normalized = focused.IsTextArea
+                                    ? clip.Replace("\r\n", "\n").Replace('\r', '\n')
+                                    : clip.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+                                ReplaceSelectionOrInsert(focused, normalized);
                             }
                         }
                         catch { }
@@ -735,6 +905,50 @@ public sealed class SkiaApp : IDisposable
                     MoveCaret(focused, focused.HasSelection && !shift ? focused.SelectionEnd : Math.Min(current.Length, idx + 1), shift);
                     return;
 
+                case Key.Up:
+                    if (focused.IsNumberInput)
+                    {
+                        if (_session.StepNumberInput(focused, 1))
+                            _forceRepaint = true;
+                        return;
+                    }
+                    if (focused.IsTextArea)
+                    {
+                        var prevNl = current.LastIndexOf('\n', Math.Max(0, idx - 1));
+                        if (prevNl >= 0)
+                        {
+                            var col = idx - prevNl - 1;
+                            var prevLineStart = prevNl > 0 ? current.LastIndexOf('\n', prevNl - 1) + 1 : 0;
+                            var prevLineLen = prevNl - prevLineStart;
+                            MoveCaret(focused, prevLineStart + Math.Min(col, prevLineLen), shift);
+                        }
+                        return;
+                    }
+                    return;
+
+                case Key.Down:
+                    if (focused.IsNumberInput)
+                    {
+                        if (_session.StepNumberInput(focused, -1))
+                            _forceRepaint = true;
+                        return;
+                    }
+                    if (focused.IsTextArea)
+                    {
+                        var lineStart = idx > 0 ? current.LastIndexOf('\n', idx - 1) + 1 : 0;
+                        var col = idx - lineStart;
+                        var nextNl = current.IndexOf('\n', idx);
+                        if (nextNl >= 0)
+                        {
+                            var afterNl = current.IndexOf('\n', nextNl + 1);
+                            var nextLineEnd = afterNl < 0 ? current.Length : afterNl;
+                            var nextLineLen = nextLineEnd - (nextNl + 1);
+                            MoveCaret(focused, nextNl + 1 + Math.Min(col, nextLineLen), shift);
+                        }
+                        return;
+                    }
+                    return;
+
                 case Key.Home:
                     MoveCaret(focused, 0, shift);
                     return;
@@ -745,6 +959,11 @@ public sealed class SkiaApp : IDisposable
 
                 case Key.Enter:
                 case Key.KeypadEnter:
+                    if (focused.IsTextArea && !ctrl)
+                    {
+                        ReplaceSelectionOrInsert(focused, "\n");
+                        return;
+                    }
                     ResetCaretBlink();
                     _session.DispatchSubmit(focused);
                     _forceRepaint = true;
@@ -761,13 +980,107 @@ public sealed class SkiaApp : IDisposable
             return;
         }
 
-        // Keyboard activation for Tab-focused non-TextInput controls (Button, Toggle, Slider)
+        // Keyboard activation for Tab-focused non-TextEditable controls (Button, Toggle, Checkbox, Slider, Select, Table, RadioGroup, Tabs)
         if (focused is not null)
         {
+            if (focused.IsSelect && focused.Options.Count > 0)
+            {
+                if (key == Key.Escape && focused.IsDropdownOpen)
+                {
+                    focused.IsDropdownOpen = false;
+                    focused.HoveredOptionIndex = -1;
+                    _session.MarkPaintDirty();
+                    _forceRepaint = true;
+                    return;
+                }
+                if (key is Key.Down or Key.Up)
+                {
+                    if (!focused.IsDropdownOpen)
+                    {
+                        focused.IsDropdownOpen = true;
+                        var cur = -1;
+                        for (int i = 0; i < focused.Options.Count; i++)
+                            if (string.Equals(focused.Options[i].Value, focused.Text, StringComparison.OrdinalIgnoreCase)) { cur = i; break; }
+                        focused.HoveredOptionIndex = cur >= 0 ? cur : 0;
+                    }
+                    else
+                    {
+                        var delta = key == Key.Down ? 1 : -1;
+                        var idx = focused.HoveredOptionIndex < 0 ? 0 : (focused.HoveredOptionIndex + delta + focused.Options.Count) % focused.Options.Count;
+                        focused.HoveredOptionIndex = idx;
+                    }
+                    _session.MarkPaintDirty();
+                    _forceRepaint = true;
+                    return;
+                }
+                if (key is Key.Enter or Key.KeypadEnter && focused.IsDropdownOpen && focused.HoveredOptionIndex >= 0 && focused.HoveredOptionIndex < focused.Options.Count)
+                {
+                    _session.SelectDropdownOption(focused, focused.Options[focused.HoveredOptionIndex].Value);
+                    _forceRepaint = true;
+                    return;
+                }
+            }
+
+            if (focused.IsTable && focused.TableItems.Count > 0)
+            {
+                if (key is Key.Down or Key.Up or Key.Home or Key.End)
+                {
+                    var count = focused.TableItems.Count;
+                    var nextRow = key switch
+                    {
+                        Key.Home => 0,
+                        Key.End => count - 1,
+                        Key.Down => focused.HoveredRowIndex < 0 ? 0 : Math.Min(count - 1, focused.HoveredRowIndex + 1),
+                        _ => focused.HoveredRowIndex <= 0 ? 0 : focused.HoveredRowIndex - 1
+                    };
+                    focused.HoveredRowIndex = nextRow;
+                    var rowTop = nextRow * focused.ItemHeight;
+                    var viewH = MathF.Max(1f, focused.Bounds.Height - focused.HeaderHeight);
+                    if (rowTop < focused.ScrollOffsetY)
+                        focused.ScrollOffsetY = rowTop;
+                    else if (rowTop + focused.ItemHeight > focused.ScrollOffsetY + viewH)
+                        focused.ScrollOffsetY = Math.Clamp(rowTop + focused.ItemHeight - viewH, 0f, focused.MaxScrollY);
+                    _session.MarkPaintDirty();
+                    _forceRepaint = true;
+                    return;
+                }
+                if (key is Key.Enter or Key.KeypadEnter && focused.HoveredRowIndex >= 0 && focused.HoveredRowIndex < focused.TableItems.Count)
+                {
+                    _session.DispatchTableRowClick(focused, focused.HoveredRowIndex);
+                    _forceRepaint = true;
+                    return;
+                }
+            }
+
+            if (focused.IsRadioGroup && focused.Options.Count > 0 && key is Key.Left or Key.Right or Key.Up or Key.Down)
+            {
+                var curIdx = -1;
+                for (int i = 0; i < focused.Options.Count; i++)
+                    if (string.Equals(focused.Options[i].Value, focused.Text, StringComparison.OrdinalIgnoreCase)) { curIdx = i; break; }
+                var delta = key is Key.Right or Key.Down ? 1 : -1;
+                var nextIdx = (curIdx < 0 ? 0 : (curIdx + delta + focused.Options.Count) % focused.Options.Count);
+                if (_session.SelectRadioOption(focused, focused.Options[nextIdx].Value))
+                    _forceRepaint = true;
+                return;
+            }
+
+            if (focused.IsTabs && focused.Options.Count > 0 && key is Key.Left or Key.Right)
+            {
+                var curIdx = -1;
+                for (int i = 0; i < focused.Options.Count; i++)
+                    if (string.Equals(focused.Options[i].Value, focused.Text, StringComparison.OrdinalIgnoreCase)) { curIdx = i; break; }
+                var delta = key == Key.Right ? 1 : -1;
+                var nextIdx = (curIdx < 0 ? 0 : (curIdx + delta + focused.Options.Count) % focused.Options.Count);
+                if (_session.SelectTab(focused, focused.Options[nextIdx].Value))
+                    _forceRepaint = true;
+                return;
+            }
+
             if (focused.IsSlider && key is Key.Left or Key.Right)
             {
                 var range = MathF.Max(0.0001f, focused.Max - focused.Min);
-                var step = focused.Step > 0f ? focused.Step : 1f;
+                var baseStep = focused.Step > 0f ? focused.Step : 1f;
+                var step = shift ? baseStep * 10f : baseStep;
                 var nextVal = focused.NumericValue + (key == Key.Right ? step : -step);
                 var ratio = Math.Clamp((nextVal - focused.Min) / range, 0f, 1f);
                 if (_session.UpdateSliderValue(focused, ratio))
@@ -867,6 +1180,12 @@ public sealed class SkiaApp : IDisposable
 
     private void OnClosing()
     {
+        if (_options.OnClosing is not null && !_options.OnClosing())
+        {
+            if (_window is not null)
+                _window.IsClosing = false;
+            return;
+        }
         Dispose();
     }
 

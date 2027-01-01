@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -81,6 +82,7 @@ public static class ExpressionEvaluator
         return new ForDirective(lhs, null, rhs);
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Dynamic JSON binding fallback uses reflection; use Roslyn $model or C# Fluent Builder for zero-reflection NativeAOT.")]
     public static bool SetMemberValue(string path, object? value, object? rootState, IReadOnlyDictionary<string, object?>? scope = null)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -150,6 +152,7 @@ public static class ExpressionEvaluator
     public static bool InvokeAction(string actionExpr, object? rootState, IReadOnlyDictionary<string, object?>? scope = null) =>
         InvokeActionWithResult(actionExpr, rootState, scope, out _);
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Dynamic JSON action dispatch fallback uses reflection; use Roslyn $model or C# Fluent Builder for zero-reflection NativeAOT.")]
     public static bool InvokeActionWithResult(string actionExpr, object? rootState, IReadOnlyDictionary<string, object?>? scope, out object? returnValue)
     {
         returnValue = null;
@@ -332,6 +335,7 @@ public static class ExpressionEvaluator
         return null;
     }
 
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Dynamic JSON expression member lookup uses reflection; use Roslyn $model or C# Fluent Builder for zero-reflection NativeAOT.")]
     private static object? ResolveMember(object target, string member)
     {
         target = UnwrapSignal(target) ?? target;

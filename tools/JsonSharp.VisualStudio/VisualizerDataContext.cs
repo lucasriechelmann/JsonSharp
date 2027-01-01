@@ -283,9 +283,18 @@ internal sealed class VisualizerDataContext : NotifyPropertyChangedObject
             MakeToolboxItem("Text", "T", "Controls", "Text label with {{binding}}"),
             MakeToolboxItem("Button", "▣", "Controls", "Clickable action button"),
             MakeToolboxItem("TextInput", "⌨", "Controls", "Editable text input field"),
+            MakeToolboxItem("TextArea", "¶", "Controls", "Multi-line scrollable text editor"),
+            MakeToolboxItem("PasswordInput", "••", "Controls", "Masked password input with reveal toggle"),
+            MakeToolboxItem("NumberInput", "#", "Controls", "Numeric stepper input with min/max/step"),
+            MakeToolboxItem("Checkbox", "☑", "Controls", "Checkable box with optional indeterminate"),
+            MakeToolboxItem("RadioGroup", "◎", "Controls", "Single-selection radio option group"),
             MakeToolboxItem("Toggle", "◉", "Controls", "Boolean switch toggle"),
             MakeToolboxItem("Slider", "⊶", "Controls", "Numeric range slider"),
-            MakeToolboxItem("Select", "▾", "Controls", "Dropdown option selector")
+            MakeToolboxItem("Select", "▾", "Controls", "Dropdown option selector"),
+            MakeToolboxItem("Tabs", "▭", "Controls", "Underline or pill tab navigation bar"),
+            MakeToolboxItem("ProgressBar", "▰", "Controls", "Determinate or indeterminate progress bar"),
+            MakeToolboxItem("Spinner", "◌", "Controls", "Animated rotating loading spinner"),
+            MakeToolboxItem("Divider", "─", "Controls", "Horizontal or vertical separator")
         };
 
         DataToolboxItems = new ObservableList<ToolboxWidgetItem>

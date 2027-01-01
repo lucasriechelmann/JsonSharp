@@ -85,11 +85,100 @@ public sealed class LayoutEngine
                 break;
 
             case "textinput":
+            case "passwordinput":
+            case "numberinput":
                 var sample = !string.IsNullOrEmpty(node.Text)
                     ? node.Text
                     : !string.IsNullOrEmpty(node.Placeholder) ? node.Placeholder : "Ag";
                 var measuredInput = MeasureTextContent(sample, style, float.PositiveInfinity);
-                contentSize = new Size(MathF.Max(140f, measuredInput.Width), measuredInput.Height);
+                var extraW = type == "numberinput" ? 56f : (type == "passwordinput" && node.RevealToggle ? 32f : 0f);
+                contentSize = new Size(MathF.Max(140f, measuredInput.Width + extraW), measuredInput.Height);
+                break;
+
+            case "textarea":
+                var taFontSize = style.FontSize ?? 15f;
+                var taLineH = taFontSize * 1.4f;
+                var taRows = Math.Max(1, node.Rows);
+                var taWidth = float.IsFinite(maxInnerW) ? maxInnerW : 280f;
+                var taText = node.Text ?? string.Empty;
+                var measuredTa = MeasureTextContent(string.IsNullOrEmpty(taText) ? "Ag" : taText, style, node.WrapText ? MathF.Max(40f, taWidth) : float.PositiveInfinity);
+                node.ScrollContentHeight = MathF.Max(taLineH, measuredTa.Height);
+                contentSize = new Size(MathF.Max(180f, MathF.Min(taWidth, 360f)), taRows * taLineH);
+                break;
+
+            case "checkbox":
+                const float cbSize = 18f;
+                if (!string.IsNullOrEmpty(node.Label))
+                {
+                    var cbLbl = MeasureTextContent(node.Label, style, float.PositiveInfinity);
+                    contentSize = new Size(cbSize + 9f + cbLbl.Width, MathF.Max(cbSize, cbLbl.Height));
+                }
+                else
+                {
+                    contentSize = new Size(cbSize, cbSize);
+                }
+                break;
+
+            case "radiogroup":
+                var rgIsRow = string.Equals(node.Direction, "row", StringComparison.OrdinalIgnoreCase);
+                var rgGap = style.Gap ?? (rgIsRow ? 16f : 8f);
+                float rgW = 0f, rgH = 0f;
+                for (int i = 0; i < node.Options.Count; i++)
+                {
+                    var optLbl = MeasureTextContent(node.Options[i].Label, style, float.PositiveInfinity);
+                    var itemW = 18f + 8f + optLbl.Width;
+                    var itemH = MathF.Max(22f, optLbl.Height);
+                    if (rgIsRow)
+                    {
+                        rgW += (i > 0 ? rgGap : 0f) + itemW;
+                        rgH = MathF.Max(rgH, itemH);
+                    }
+                    else
+                    {
+                        rgW = MathF.Max(rgW, itemW);
+                        rgH += (i > 0 ? rgGap : 0f) + itemH;
+                    }
+                }
+                contentSize = new Size(MathF.Max(80f, rgW), MathF.Max(22f, rgH));
+                break;
+
+            case "progressbar":
+                var pbH = node.ShowLabel ? 20f : 10f;
+                contentSize = new Size(float.IsFinite(maxInnerW) ? MathF.Min(maxInnerW, 240f) : 200f, pbH);
+                break;
+
+            case "spinner":
+                var spSize = MathF.Max(12f, node.ControlSize);
+                contentSize = new Size(explicitW ?? spSize, explicitH ?? spSize);
+                break;
+
+            case "tabs":
+                var tabGap = style.Gap ?? 4f;
+                float tabsW = 0f, tabsH = 36f;
+                for (int i = 0; i < node.Options.Count; i++)
+                {
+                    var tLbl = MeasureTextContent(node.Options[i].Label, style, float.PositiveInfinity);
+                    tabsW += (i > 0 ? tabGap : 0f) + tLbl.Width + 24f;
+                    tabsH = MathF.Max(tabsH, tLbl.Height + 14f);
+                }
+                contentSize = new Size(MathF.Max(120f, tabsW), tabsH);
+                break;
+
+            case "divider":
+                var isVertDiv = string.Equals(node.Orientation, "vertical", StringComparison.OrdinalIgnoreCase);
+                if (isVertDiv)
+                {
+                    contentSize = new Size(1f, float.IsFinite(maxInnerH) ? MathF.Min(maxInnerH, 24f) : 24f);
+                }
+                else if (!string.IsNullOrEmpty(node.Label))
+                {
+                    var divLbl = MeasureTextContent(node.Label, style with { FontSize = style.FontSize ?? 12f }, float.PositiveInfinity);
+                    contentSize = new Size(float.IsFinite(maxInnerW) ? maxInnerW : MathF.Max(120f, divLbl.Width + 48f), MathF.Max(16f, divLbl.Height));
+                }
+                else
+                {
+                    contentSize = new Size(float.IsFinite(maxInnerW) ? maxInnerW : 160f, 1f);
+                }
                 break;
 
             case "toggle":
@@ -518,6 +607,9 @@ public sealed class LayoutEngine
         if (node.Type.Equals("Button", StringComparison.OrdinalIgnoreCase))
             return new Thickness(10f, 18f);
         if (node.Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase) ||
+            node.Type.Equals("TextArea", StringComparison.OrdinalIgnoreCase) ||
+            node.Type.Equals("PasswordInput", StringComparison.OrdinalIgnoreCase) ||
+            node.Type.Equals("NumberInput", StringComparison.OrdinalIgnoreCase) ||
             node.Type.Equals("Select", StringComparison.OrdinalIgnoreCase))
             return new Thickness(10f, 14f);
         return Thickness.Zero;

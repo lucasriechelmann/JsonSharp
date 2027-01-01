@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Version>1.1.0</Version>
+    <Version>1.5.0</Version>
     <PackageType>Template</PackageType>
     <PackageId>JsonSharp.Templates</PackageId>
     <Title>JsonSharp Project Templates</Title>
-    <Description>Project template for creating JsonSharp (.NET 11 + SkiaSharp) declarative JSONC desktop applications via `dotnet new jsonsharp` and Visual Studio.</Description>
+    <Description>Project templates for JsonSharp (.NET 11 + SkiaSharp) desktop apps: `dotnet new jsonsharp` (JSONC), `dotnet new jsonsharp-cs` (Pure C# Fluent UI), and `dotnet new jsonsharp-dashboard` (Multi-page Router + Table + Dialogs).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
 
@@ -23,6 +23,10 @@
   <ItemGroup>
     <Content Include="JsonSharp.AppTemplate\**\*"
              Exclude="JsonSharp.AppTemplate\**\bin\**;JsonSharp.AppTemplate\**\obj\**" />
+    <Content Include="JsonSharp.CodeOnlyTemplate\**\*"
+             Exclude="JsonSharp.CodeOnlyTemplate\**\bin\**;JsonSharp.CodeOnlyTemplate\**\obj\**" />
+    <Content Include="JsonSharp.DashboardTemplate\**\*"
+             Exclude="JsonSharp.DashboardTemplate\**\bin\**;JsonSharp.DashboardTemplate\**\obj\**" />
     <None Include="..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\tools\JsonSharp.VisualStudio\logo-128.png" Pack="true" PackagePath="\icon.png" />
   </ItemGroup>

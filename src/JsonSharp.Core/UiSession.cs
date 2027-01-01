@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
 using JsonSharp.Core.Components;
+using JsonSharp.Core.Dialogs;
 using JsonSharp.Core.HotReload;
 using JsonSharp.Core.Layout;
 using JsonSharp.Core.Markup;
+using JsonSharp.Core.Navigation;
+using JsonSharp.Core.Platform;
 using JsonSharp.Core.Reconciliation;
 using JsonSharp.Core.State;
 using JsonSharp.Core.Styling;
@@ -45,6 +48,9 @@ public sealed class UiSession : IDisposable
     public string? BaseDirectory { get; }
     public ComponentRegistry Components => _registry;
     public ToastHub Toasts => _toasts;
+    public UiRouter Router { get; } = new();
+    public UiDialogService Dialogs { get; } = new();
+    public INativeDialogService? NativeDialogs { get; set; }
     public ActiveContextMenu? ActiveContextMenu { get; private set; }
     public ActiveDragState? ActiveDrag { get; set; }
     public ActiveTooltipState? ActiveTooltip { get; set; }
@@ -298,6 +304,33 @@ public sealed class UiSession : IDisposable
             ClearFocusFlags(node.Children[i]);
     }
 
+    private void ApplySessionOverlays(UiNode root)
+    {
+        ExpandRouterOutlets(root);
+        ApplyOverridesToTree(root);
+
+        if (Dialogs.HasOpenDialogs)
+        {
+            var overlays = Dialogs.BuildDialogOverlays(Theme, StyleSheet, _registry, State);
+            for (int i = 0; i < overlays.Count; i++)
+                root.Children.Add(overlays[i]);
+        }
+    }
+
+    private void ExpandRouterOutlets(UiNode node)
+    {
+        if (node.Type.Equals("RouterOutlet", StringComparison.OrdinalIgnoreCase))
+        {
+            node.Children.Clear();
+            var page = Router.BuildCurrentRoute(Theme, StyleSheet, _registry, State, _reconciler, node.NodeId);
+            if (page is not null)
+                node.Children.Add(page);
+        }
+
+        for (int i = 0; i < node.Children.Count; i++)
+            ExpandRouterOutlets(node.Children[i]);
+    }
+
     private void ApplyOverridesToTree(UiNode node)
     {
         if (_elementOverrides.Count == 0)
@@ -382,6 +415,8 @@ public sealed class UiSession : IDisposable
         _layoutEngine = new LayoutEngine(textMeasurer);
         _toasts = state is IToastAwareState toastAware ? toastAware.Toasts : new ToastHub();
         _toasts.Changed += () => MarkPaintDirty();
+        Router.Navigated += _ => MarkTreeDirty();
+        Dialogs.Changed += () => MarkTreeDirty();
 
         _stateSubscription = new ReactiveStateSubscription(state);
         _stateSubscription.StateChanged += () => MarkTreeDirty();
@@ -663,7 +698,8 @@ public sealed class UiSession : IDisposable
         {
             var (running, layoutAffected) = _animator.Advance(deltaSeconds);
             var toastsActive = _toasts.Tick(deltaSeconds);
-            if (!running && !toastsActive)
+            var continuousActive = _root is not null && AdvanceContinuousAnimations(_root, deltaSeconds);
+            if (!running && !toastsActive && !continuousActive)
                 return false;
 
             if (_root is not null && running)
@@ -674,6 +710,22 @@ public sealed class UiSession : IDisposable
             _paintDirty = true;
             return true;
         }
+    }
+
+    private static bool AdvanceContinuousAnimations(UiNode node, float deltaSeconds)
+    {
+        bool active = false;
+        if (node.IsSpinner || (node.IsProgressBar && node.IsIndeterminate))
+        {
+            node.AnimationPhase = (node.AnimationPhase + deltaSeconds * (node.IsSpinner ? 1.15f : 0.75f)) % 1f;
+            active = true;
+        }
+        for (int i = 0; i < node.Children.Count; i++)
+        {
+            if (AdvanceContinuousAnimations(node.Children[i], deltaSeconds))
+                active = true;
+        }
+        return active;
     }
 
     public bool Update(Size viewportSize)
@@ -699,12 +751,12 @@ public sealed class UiSession : IDisposable
                         if (_compiledBuilder is not null)
                         {
                             var built = _compiledBuilder(State, _registry, Theme, StyleSheet);
-                            ApplyOverridesToTree(built);
+                            ApplySessionOverlays(built);
                             result = TreeReconciler.ReconcileBuiltTree(built, _root);
                         }
                         else
                         {
-                            result = _reconciler.Reconcile(_template, State, _root, Theme, StyleSheet, ApplyOverridesToTree);
+                            result = _reconciler.Reconcile(_template, State, _root, Theme, StyleSheet, ApplySessionOverlays);
                         }
                     }
 
@@ -896,10 +948,11 @@ public sealed class UiSession : IDisposable
             return true;
         }
 
-        if (node.IsToggle)
+        if (node.IsToggle || node.IsCheckbox)
         {
-            var nextVal = !node.IsChecked;
+            var nextVal = node.IsCheckbox && node.IsIndeterminate ? true : !node.IsChecked;
             node.IsChecked = nextVal;
+            node.IsIndeterminate = false;
             if (node.CompiledBindSetter is not null)
             {
                 node.CompiledBindSetter(nextVal);
@@ -1070,10 +1123,153 @@ public sealed class UiSession : IDisposable
         return true;
     }
 
-    public bool UpdateInputText(UiNode inputNode, string newText)
+    public bool SelectRadioOption(UiNode radioNode, string value)
+    {
+        if (!radioNode.IsRadioGroup || radioNode.IsDisabled)
+            return false;
+
+        if (string.Equals(radioNode.Text, value, StringComparison.Ordinal))
+            return false;
+
+        radioNode.Text = value;
+        if (radioNode.CompiledBindSetter is not null)
+            radioNode.CompiledBindSetter(value);
+        else if (!string.IsNullOrWhiteSpace(radioNode.Bind))
+            ExpressionEvaluator.SetMemberValue(radioNode.Bind, value, State, radioNode.Scope);
+
+        if (radioNode.CompiledOnClickAsync is not null)
+            ObserveAsyncAction(radioNode, radioNode.CompiledOnClickAsync(), radioNode.OnClick ?? "Radio action");
+        else if (radioNode.CompiledOnClick is not null)
+            radioNode.CompiledOnClick();
+        else if (!string.IsNullOrWhiteSpace(radioNode.OnClick) && ExpressionEvaluator.InvokeActionWithResult(radioNode.OnClick, State, radioNode.Scope, out var rRes))
+            ObserveAsyncAction(radioNode, rRes, radioNode.OnClick);
+
+        InvokeExternalClickHandlers(radioNode);
+        MarkTreeDirty();
+        return true;
+    }
+
+    public bool SelectTab(UiNode tabsNode, string value)
+    {
+        if (!tabsNode.IsTabs || tabsNode.IsDisabled)
+            return false;
+
+        if (string.Equals(tabsNode.Text, value, StringComparison.Ordinal))
+            return false;
+
+        tabsNode.Text = value;
+        if (tabsNode.CompiledBindSetter is not null)
+            tabsNode.CompiledBindSetter(value);
+        else if (!string.IsNullOrWhiteSpace(tabsNode.Bind))
+            ExpressionEvaluator.SetMemberValue(tabsNode.Bind, value, State, tabsNode.Scope);
+
+        if (tabsNode.CompiledOnClickAsync is not null)
+            ObserveAsyncAction(tabsNode, tabsNode.CompiledOnClickAsync(), tabsNode.OnClick ?? "Tab action");
+        else if (tabsNode.CompiledOnClick is not null)
+            tabsNode.CompiledOnClick();
+        else if (!string.IsNullOrWhiteSpace(tabsNode.OnClick) && ExpressionEvaluator.InvokeActionWithResult(tabsNode.OnClick, State, tabsNode.Scope, out var tRes))
+            ObserveAsyncAction(tabsNode, tRes, tabsNode.OnClick);
+
+        InvokeExternalClickHandlers(tabsNode);
+        MarkTreeDirty();
+        return true;
+    }
+
+    public bool TogglePasswordReveal(UiNode passwordNode)
+    {
+        if (!passwordNode.IsPasswordInput || passwordNode.IsDisabled || !passwordNode.RevealToggle)
+            return false;
+
+        passwordNode.IsPasswordVisible = !passwordNode.IsPasswordVisible;
+        MarkPaintDirty();
+        return true;
+    }
+
+    public bool StepNumberInput(UiNode numberNode, int deltaSteps)
+    {
+        if (!numberNode.IsNumberInput || numberNode.IsDisabled || deltaSteps == 0)
+            return false;
+
+        var step = numberNode.Step > 0f ? numberNode.Step : 1f;
+        var next = numberNode.NumericValue + deltaSteps * step;
+        if (float.IsFinite(numberNode.Min)) next = MathF.Max(numberNode.Min, next);
+        if (float.IsFinite(numberNode.Max)) next = MathF.Min(numberNode.Max, next);
+        next = MathF.Round(next * 10000f) / 10000f;
+
+        if (MathF.Abs(next - numberNode.NumericValue) < 0.00001f)
+            return false;
+
+        var formatted = !string.IsNullOrWhiteSpace(numberNode.Format)
+            ? next.ToString(numberNode.Format, System.Globalization.CultureInfo.InvariantCulture)
+            : next.ToString("G", System.Globalization.CultureInfo.InvariantCulture);
+
+        PushUndoSnapshot(numberNode);
+        numberNode.NumericValue = next;
+        numberNode.Text = formatted;
+        numberNode.CaretIndex = formatted.Length;
+        numberNode.SelectionAnchor = formatted.Length;
+
+        if (numberNode.CompiledBindSetter is not null)
+            numberNode.CompiledBindSetter(next);
+        else if (!string.IsNullOrWhiteSpace(numberNode.Bind))
+            ExpressionEvaluator.SetMemberValue(numberNode.Bind, next, State, numberNode.Scope);
+
+        MarkTreeDirty();
+        return true;
+    }
+
+    public bool UndoInput(UiNode inputNode)
+    {
+        if (!inputNode.IsTextEditable || inputNode.IsDisabled || inputNode.UndoHistory is not { Count: > 0 })
+            return false;
+
+        inputNode.RedoHistory ??= new Stack<string>();
+        inputNode.RedoHistory.Push(inputNode.Text ?? string.Empty);
+        var prev = inputNode.UndoHistory.Pop();
+        return UpdateInputTextCore(inputNode, prev, recordUndo: false);
+    }
+
+    public bool RedoInput(UiNode inputNode)
+    {
+        if (!inputNode.IsTextEditable || inputNode.IsDisabled || inputNode.RedoHistory is not { Count: > 0 })
+            return false;
+
+        inputNode.UndoHistory ??= new Stack<string>();
+        inputNode.UndoHistory.Push(inputNode.Text ?? string.Empty);
+        var next = inputNode.RedoHistory.Pop();
+        return UpdateInputTextCore(inputNode, next, recordUndo: false);
+    }
+
+    private static void PushUndoSnapshot(UiNode inputNode)
+    {
+        inputNode.UndoHistory ??= new Stack<string>();
+        var current = inputNode.Text ?? string.Empty;
+        if (inputNode.UndoHistory.Count == 0 || !string.Equals(inputNode.UndoHistory.Peek(), current, StringComparison.Ordinal))
+        {
+            if (inputNode.UndoHistory.Count >= 64)
+            {
+                var kept = inputNode.UndoHistory.Take(63).Reverse().ToList();
+                inputNode.UndoHistory.Clear();
+                foreach (var item in kept) inputNode.UndoHistory.Push(item);
+            }
+            inputNode.UndoHistory.Push(current);
+        }
+        inputNode.RedoHistory?.Clear();
+    }
+
+    public bool UpdateInputText(UiNode inputNode, string newText) =>
+        UpdateInputTextCore(inputNode, newText, recordUndo: true);
+
+    private bool UpdateInputTextCore(UiNode inputNode, string newText, bool recordUndo)
     {
         if (inputNode.IsDisabled)
             return false;
+
+        if (inputNode.MaxLength.HasValue && newText.Length > inputNode.MaxLength.Value)
+            newText = newText[..inputNode.MaxLength.Value];
+
+        if (recordUndo && !string.Equals(inputNode.Text ?? string.Empty, newText, StringComparison.Ordinal))
+            PushUndoSnapshot(inputNode);
 
         inputNode.Text = newText;
         inputNode.CaretIndex = Math.Clamp(inputNode.CaretIndex, 0, newText.Length);
@@ -1081,7 +1277,20 @@ public sealed class UiSession : IDisposable
         inputNode.IsTouched = true;
         inputNode.ValidationError = inputNode.Validation?.Validate(newText);
 
-        if (inputNode.CompiledBindSetter is not null)
+        if (inputNode.IsNumberInput)
+        {
+            if (float.TryParse(newText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            {
+                if (float.IsFinite(inputNode.Min)) parsed = MathF.Max(inputNode.Min, parsed);
+                if (float.IsFinite(inputNode.Max)) parsed = MathF.Min(inputNode.Max, parsed);
+                inputNode.NumericValue = parsed;
+                if (inputNode.CompiledBindSetter is not null)
+                    inputNode.CompiledBindSetter(parsed);
+                else if (!string.IsNullOrWhiteSpace(inputNode.Bind))
+                    ExpressionEvaluator.SetMemberValue(inputNode.Bind, parsed, State, inputNode.Scope);
+            }
+        }
+        else if (inputNode.CompiledBindSetter is not null)
         {
             inputNode.CompiledBindSetter(newText);
         }

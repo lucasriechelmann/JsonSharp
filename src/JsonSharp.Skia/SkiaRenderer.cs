@@ -132,7 +132,7 @@ public sealed class SkiaRenderer : IDisposable
         var type = node.Type.ToLowerInvariant();
         var bounds = node.Bounds;
         var rect = new SKRect(bounds.X, bounds.Y, bounds.Right, bounds.Bottom);
-        var radius = style.BorderRadius ?? (type is "button" or "textinput" ? 8f : 0f);
+        var radius = style.BorderRadius ?? (type is "button" or "textinput" or "textarea" or "passwordinput" or "numberinput" ? 8f : 0f);
 
         var scale = style.Scale ?? 1f;
         var rotate = style.Rotate ?? 0f;
@@ -192,6 +192,42 @@ public sealed class SkiaRenderer : IDisposable
             return;
         }
 
+        if (type == "checkbox")
+        {
+            DrawCheckbox(canvas, node, rect, style, opacity);
+            return;
+        }
+
+        if (type == "radiogroup")
+        {
+            DrawRadioGroup(canvas, node, rect, style, opacity);
+            return;
+        }
+
+        if (type == "progressbar")
+        {
+            DrawProgressBar(canvas, node, rect, style, opacity);
+            return;
+        }
+
+        if (type == "spinner")
+        {
+            DrawSpinner(canvas, node, rect, style, opacity);
+            return;
+        }
+
+        if (type == "tabs")
+        {
+            DrawTabs(canvas, node, rect, style, opacity);
+            return;
+        }
+
+        if (type == "divider")
+        {
+            DrawDivider(canvas, node, rect, style, opacity);
+            return;
+        }
+
         if (type == "slider")
         {
             DrawSlider(canvas, node, rect, style, opacity);
@@ -243,7 +279,7 @@ public sealed class SkiaRenderer : IDisposable
                     ? new UiColor(69, 71, 90)
                     : new UiColor(49, 50, 68);
         }
-        else if (bg is null && type == "textinput")
+        else if (bg is null && type is "textinput" or "textarea" or "passwordinput" or "numberinput")
         {
             bg = new UiColor(17, 17, 27);
         }
@@ -266,7 +302,7 @@ public sealed class SkiaRenderer : IDisposable
         // Border stroke
         var borderColor = style.BorderColor;
         var borderWidth = style.BorderWidth ?? 0f;
-        if (type == "textinput")
+        if (type is "textinput" or "textarea" or "passwordinput" or "numberinput")
         {
             if (!node.IsValid)
             {
@@ -308,9 +344,17 @@ public sealed class SkiaRenderer : IDisposable
             return;
         }
 
-        if (type == "textinput")
+        if (type is "textinput" or "passwordinput" or "numberinput")
         {
             DrawTextInput(canvas, node, rect, style, opacity, caretVisible);
+            if (!node.IsValid)
+                deferredErrors.Add(node);
+            return;
+        }
+
+        if (type == "textarea")
+        {
+            DrawTextArea(canvas, node, rect, style, opacity, caretVisible);
             if (!node.IsValid)
                 deferredErrors.Add(node);
             return;
@@ -696,23 +740,24 @@ public sealed class SkiaRenderer : IDisposable
     private void DrawTextInput(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity, bool caretVisible)
     {
         var padding = style.Padding ?? new Thickness(10f, 14f);
+        var rightReserve = node.IsNumberInput ? 54f : (node.IsPasswordInput && node.RevealToggle ? 32f : 0f);
         var inner = new SKRect(
             rect.Left + padding.Left,
             rect.Top + padding.Top,
-            MathF.Max(rect.Left + padding.Left + 1f, rect.Right - padding.Right),
+            MathF.Max(rect.Left + padding.Left + 1f, rect.Right - padding.Right - rightReserve),
             MathF.Max(rect.Top + padding.Top + 1f, rect.Bottom - padding.Bottom));
 
         var fontSize = style.FontSize ?? 15f;
         var weight = style.FontWeight ?? FontWeight.Normal;
-        using var font = _textMeasurer.CreateFont(fontSize, weight, style.FontFamily);
-
-        var text = node.Text ?? string.Empty;
+        var rawText = node.Text ?? string.Empty;
+        var text = node.IsPasswordInput && !node.IsPasswordVisible ? new string('•', rawText.Length) : rawText;
         var showPlaceholder = text.Length == 0 && !string.IsNullOrEmpty(node.Placeholder);
         var display = showPlaceholder ? node.Placeholder! : text;
         var color = showPlaceholder
             ? new UiColor(108, 112, 134)
             : (style.Color ?? new UiColor(205, 214, 244));
 
+        using var font = _textMeasurer.CreateFont(fontSize, weight, style.FontFamily, display);
         var metrics = font.Metrics;
         var lineHeight = SkiaTextMeasurer.GetLineHeight(font, fontSize);
         var baseline = inner.Top + (inner.Height - lineHeight) / 2f - metrics.Ascent + (lineHeight - (metrics.Descent - metrics.Ascent)) / 2f;
@@ -769,6 +814,433 @@ public sealed class SkiaRenderer : IDisposable
         }
 
         canvas.RestoreToCount(saveCount);
+
+        if (node.IsPasswordInput && node.RevealToggle)
+        {
+            var cx = rect.Right - 18f;
+            var cy = rect.MidY;
+            using var eyePaint = new SKPaint
+            {
+                Color = ToSkColor(node.IsPasswordVisible ? new UiColor(137, 180, 250) : new UiColor(166, 173, 200), opacity),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1.6f,
+                IsAntialias = true
+            };
+            using var eyeBuilder = new SKPathBuilder();
+            eyeBuilder.MoveTo(cx - 8f, cy);
+            eyeBuilder.QuadTo(cx, cy - 6.5f, cx + 8f, cy);
+            eyeBuilder.QuadTo(cx, cy + 6.5f, cx - 8f, cy);
+            using var eyePath = eyeBuilder.Detach();
+            canvas.DrawPath(eyePath, eyePaint);
+            using var pupilPaint = new SKPaint { Color = eyePaint.Color, Style = SKPaintStyle.Fill, IsAntialias = true };
+            canvas.DrawCircle(cx, cy, 2.3f, pupilPaint);
+            if (!node.IsPasswordVisible)
+                canvas.DrawLine(cx - 7f, cy + 5.5f, cx + 7f, cy - 5.5f, eyePaint);
+        }
+        else if (node.IsNumberInput)
+        {
+            var divX = rect.Right - 52f;
+            var midX = rect.Right - 26f;
+            using var sepPaint = new SKPaint
+            {
+                Color = ToSkColor(style.BorderColor ?? new UiColor(69, 71, 90), opacity * 0.7f),
+                StrokeWidth = 1f
+            };
+            canvas.DrawLine(divX, rect.Top + 4f, divX, rect.Bottom - 4f, sepPaint);
+            canvas.DrawLine(midX, rect.Top + 4f, midX, rect.Bottom - 4f, sepPaint);
+
+            using var symPaint = new SKPaint
+            {
+                Color = ToSkColor(style.Color ?? new UiColor(205, 214, 244), opacity),
+                StrokeWidth = 1.8f,
+                StrokeCap = SKStrokeCap.Round,
+                IsAntialias = true
+            };
+            var cy = rect.MidY;
+            var minusCx = divX + 13f;
+            canvas.DrawLine(minusCx - 4.5f, cy, minusCx + 4.5f, cy, symPaint);
+
+            var plusCx = midX + 13f;
+            canvas.DrawLine(plusCx - 4.5f, cy, plusCx + 4.5f, cy, symPaint);
+            canvas.DrawLine(plusCx, cy - 4.5f, plusCx, cy + 4.5f, symPaint);
+        }
+    }
+
+    private void DrawTextArea(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity, bool caretVisible)
+    {
+        var pad = style.Padding ?? new Thickness(10f, 14f);
+        var inner = new SKRect(
+            rect.Left + pad.Left,
+            rect.Top + pad.Top,
+            MathF.Max(rect.Left + pad.Left + 4f, rect.Right - pad.Right),
+            MathF.Max(rect.Top + pad.Top + 4f, rect.Bottom - pad.Bottom));
+
+        var fontSize = style.FontSize ?? 15f;
+        var weight = style.FontWeight ?? FontWeight.Normal;
+        var text = node.Text ?? string.Empty;
+        var isPlaceholder = text.Length == 0 && !string.IsNullOrEmpty(node.Placeholder);
+        var display = isPlaceholder ? node.Placeholder! : text;
+        var color = isPlaceholder ? new UiColor(127, 132, 156) : (style.Color ?? UiColor.White);
+
+        using var font = _textMeasurer.CreateFont(fontSize, weight, style.FontFamily, display);
+        var lineH = fontSize * 1.4f;
+        var metrics = font.Metrics;
+        var baselineOffset = -metrics.Ascent + (lineH - (metrics.Descent - metrics.Ascent)) / 2f;
+
+        var lines = display.Split('\n');
+        node.ScrollContentHeight = MathF.Max(lineH, lines.Length * lineH);
+        node.ScrollOffsetY = Math.Clamp(node.ScrollOffsetY, 0f, node.MaxScrollY);
+
+        int saveCount = canvas.Save();
+        canvas.ClipRect(inner);
+
+        using var textPaint = new SKPaint { Color = ToSkColor(color, opacity), IsAntialias = true };
+        using var selPaint = new SKPaint { Color = new SKColor(137, 180, 250, (byte)(95 * opacity)), Style = SKPaintStyle.Fill, IsAntialias = true };
+
+        var selStart = node.SelectionStart;
+        var selEnd = node.SelectionEnd;
+        var caretIdx = Math.Clamp(node.CaretIndex, 0, text.Length);
+
+        int lineCharStart = 0;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var y = inner.Top + i * lineH - node.ScrollOffsetY;
+            var lineCharEnd = lineCharStart + line.Length;
+
+            if (y + lineH >= inner.Top - 2f && y <= inner.Bottom + 2f)
+            {
+                if (!isPlaceholder && node.IsFocused && node.HasSelection && selEnd > lineCharStart && selStart <= lineCharEnd)
+                {
+                    var sCol = Math.Clamp(selStart - lineCharStart, 0, line.Length);
+                    var eCol = Math.Clamp(selEnd - lineCharStart, 0, line.Length);
+                    var x1 = inner.Left + (sCol > 0 ? font.MeasureText(line[..sCol]) : 0f);
+                    var x2 = inner.Left + (eCol > 0 ? font.MeasureText(line[..eCol]) : 4f);
+                    canvas.DrawRoundRect(new SKRect(x1, y + 1f, MathF.Max(x1 + 4f, x2), y + lineH - 1f), 3f, 3f, selPaint);
+                }
+
+                if (line.Length > 0)
+                    canvas.DrawText(line, inner.Left, y + baselineOffset, SKTextAlign.Left, font, textPaint);
+
+                if (!isPlaceholder && node.IsFocused && caretVisible && caretIdx >= lineCharStart && caretIdx <= lineCharEnd)
+                {
+                    var col = caretIdx - lineCharStart;
+                    var cx = inner.Left + (col > 0 ? font.MeasureText(line[..col]) : 0f);
+                    using var caretPaint = new SKPaint
+                    {
+                        Color = ToSkColor(new UiColor(137, 180, 250), opacity),
+                        StrokeWidth = 2f,
+                        IsAntialias = true
+                    };
+                    canvas.DrawLine(cx, y + 2f, cx, y + lineH - 2f, caretPaint);
+                }
+            }
+
+            lineCharStart = lineCharEnd + 1;
+        }
+
+        if (isPlaceholder && node.IsFocused && caretVisible)
+        {
+            using var caretPaint = new SKPaint
+            {
+                Color = ToSkColor(new UiColor(137, 180, 250), opacity),
+                StrokeWidth = 2f,
+                IsAntialias = true
+            };
+            canvas.DrawLine(inner.Left, inner.Top + 2f, inner.Left, inner.Top + lineH - 2f, caretPaint);
+        }
+
+        canvas.RestoreToCount(saveCount);
+
+        if (node.MaxScrollY > 0.5f && node.ScrollContentHeight > 0f)
+        {
+            const float barW = 5f;
+            var trackH = MathF.Max(16f, rect.Height - 8f);
+            var ratio = Math.Clamp(inner.Height / node.ScrollContentHeight, 0.15f, 1f);
+            var thumbH = MathF.Max(20f, trackH * ratio);
+            var frac = node.ScrollOffsetY / node.MaxScrollY;
+            var thumbY = rect.Top + 4f + (trackH - thumbH) * frac;
+            using var thumbPaint = new SKPaint { Color = new SKColor(166, 173, 200, (byte)(130 * opacity)), Style = SKPaintStyle.Fill, IsAntialias = true };
+            canvas.DrawRoundRect(new SKRect(rect.Right - barW - 3f, thumbY, rect.Right - 3f, thumbY + thumbH), 2.5f, 2.5f, thumbPaint);
+        }
+    }
+
+    private void DrawCheckbox(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        const float boxSize = 18f;
+        var boxY = rect.Top + (rect.Height - boxSize) / 2f;
+        var boxRect = new SKRect(rect.Left, boxY, rect.Left + boxSize, boxY + boxSize);
+        var active = node.IsChecked || node.IsIndeterminate;
+        var accent = style.Background ?? new UiColor(137, 180, 250);
+        var borderCol = active ? accent : (style.BorderColor ?? new UiColor(88, 91, 112));
+
+        using var fillPaint = new SKPaint
+        {
+            Color = ToSkColor(active ? accent : new UiColor(24, 24, 37), opacity),
+            Style = SKPaintStyle.Fill,
+            IsAntialias = true
+        };
+        canvas.DrawRoundRect(boxRect, 4.5f, 4.5f, fillPaint);
+
+        using var strokePaint = new SKPaint
+        {
+            Color = ToSkColor(borderCol, opacity),
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 1.6f,
+            IsAntialias = true
+        };
+        canvas.DrawRoundRect(boxRect, 4.5f, 4.5f, strokePaint);
+
+        if (node.IsIndeterminate)
+        {
+            using var markPaint = new SKPaint
+            {
+                Color = ToSkColor(new UiColor(17, 17, 27), opacity),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 2.2f,
+                StrokeCap = SKStrokeCap.Round,
+                IsAntialias = true
+            };
+            canvas.DrawLine(boxRect.Left + 4.5f, boxRect.MidY, boxRect.Right - 4.5f, boxRect.MidY, markPaint);
+        }
+        else if (node.IsChecked)
+        {
+            using var markPaint = new SKPaint
+            {
+                Color = ToSkColor(new UiColor(17, 17, 27), opacity),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 2.2f,
+                StrokeCap = SKStrokeCap.Round,
+                StrokeJoin = SKStrokeJoin.Round,
+                IsAntialias = true
+            };
+            using var checkBuilder = new SKPathBuilder();
+            checkBuilder.MoveTo(boxRect.Left + 4f, boxRect.MidY + 0.5f);
+            checkBuilder.LineTo(boxRect.Left + 7.5f, boxRect.Bottom - 4.5f);
+            checkBuilder.LineTo(boxRect.Right - 3.8f, boxRect.Top + 4.5f);
+            using var check = checkBuilder.Detach();
+            canvas.DrawPath(check, markPaint);
+        }
+
+        if (!string.IsNullOrEmpty(node.Label))
+        {
+            var labelRect = new SKRect(boxRect.Right + 9f, rect.Top, rect.Right, rect.Bottom);
+            DrawTextBlock(canvas, node.Label, labelRect, style, opacity, defaultColor: UiColor.White, centerVertically: true);
+        }
+
+        if (node.IsFocused)
+            DrawFocusRing(canvas, boxRect, 4.5f, opacity);
+    }
+
+    private void DrawRadioGroup(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        var isRow = string.Equals(node.Direction, "row", StringComparison.OrdinalIgnoreCase);
+        var gap = style.Gap ?? (isRow ? 16f : 8f);
+        var fontSize = style.FontSize ?? 15f;
+        var weight = style.FontWeight ?? FontWeight.Normal;
+        var accent = style.Background ?? new UiColor(137, 180, 250);
+        var ringCol = style.BorderColor ?? new UiColor(88, 91, 112);
+
+        float cursorX = rect.Left;
+        float cursorY = rect.Top;
+
+        foreach (var opt in node.Options)
+        {
+            var isSelected = string.Equals(node.Text, opt.Value, StringComparison.OrdinalIgnoreCase);
+            var sz = _textMeasurer.MeasureText(opt.Label, fontSize, weight, style.FontFamily, float.PositiveInfinity);
+            var itemW = 18f + 8f + sz.Width;
+            var itemH = MathF.Max(22f, sz.Height);
+
+            var cx = cursorX + 9f;
+            var cy = cursorY + itemH / 2f;
+
+            using var outerPaint = new SKPaint
+            {
+                Color = ToSkColor(isSelected ? accent : ringCol, opacity),
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 1.8f,
+                IsAntialias = true
+            };
+            canvas.DrawCircle(cx, cy, 8f, outerPaint);
+
+            if (isSelected)
+            {
+                using var innerPaint = new SKPaint
+                {
+                    Color = ToSkColor(accent, opacity),
+                    Style = SKPaintStyle.Fill,
+                    IsAntialias = true
+                };
+                canvas.DrawCircle(cx, cy, 4.2f, innerPaint);
+            }
+
+            var lblRect = new SKRect(cursorX + 26f, cursorY, cursorX + itemW + 4f, cursorY + itemH);
+            DrawTextBlock(canvas, opt.Label, lblRect, style, opacity, defaultColor: UiColor.White, centerVertically: true);
+
+            if (isRow) cursorX += itemW + gap;
+            else cursorY += itemH + gap;
+        }
+
+        if (node.IsFocused)
+            DrawFocusRing(canvas, rect, 6f, opacity);
+    }
+
+    private void DrawProgressBar(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        var trackH = node.ShowLabel ? MathF.Min(10f, rect.Height * 0.55f) : MathF.Max(4f, rect.Height);
+        var labelReserve = node.ShowLabel ? 44f : 0f;
+        var trackW = MathF.Max(12f, rect.Width - labelReserve);
+        var trackY = rect.Top + (rect.Height - trackH) / 2f;
+        var trackRect = new SKRect(rect.Left, trackY, rect.Left + trackW, trackY + trackH);
+        var r = style.BorderRadius ?? (trackH / 2f);
+
+        var trackColor = style.BorderColor ?? new UiColor(49, 50, 68);
+        var fillColor = style.Background ?? new UiColor(137, 180, 250);
+
+        using var trackPaint = new SKPaint { Color = ToSkColor(trackColor, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+        canvas.DrawRoundRect(trackRect, r, r, trackPaint);
+
+        int save = canvas.Save();
+        using (var clipRRect = new SKRoundRect(trackRect, r))
+            canvas.ClipRoundRect(clipRRect, antialias: true);
+
+        using var fillPaint = new SKPaint { Color = ToSkColor(fillColor, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+        if (node.IsIndeterminate)
+        {
+            var barW = trackW * 0.35f;
+            var x = trackRect.Left - barW + (trackW + barW) * node.AnimationPhase;
+            canvas.DrawRoundRect(new SKRect(x, trackRect.Top, x + barW, trackRect.Bottom), r, r, fillPaint);
+        }
+        else
+        {
+            var maxVal = MathF.Max(0.0001f, node.Max);
+            var ratio = Math.Clamp(node.NumericValue / maxVal, 0f, 1f);
+            if (ratio > 0f)
+                canvas.DrawRoundRect(new SKRect(trackRect.Left, trackRect.Top, trackRect.Left + trackW * ratio, trackRect.Bottom), r, r, fillPaint);
+        }
+        canvas.RestoreToCount(save);
+
+        if (node.ShowLabel && !node.IsIndeterminate)
+        {
+            var pct = (int)MathF.Round(Math.Clamp(node.NumericValue / MathF.Max(0.0001f, node.Max), 0f, 1f) * 100f);
+            var lblRect = new SKRect(trackRect.Right + 8f, rect.Top, rect.Right, rect.Bottom);
+            DrawTextBlock(canvas, $"{pct}%", lblRect, style with { FontSize = style.FontSize ?? 12f, TextAlign = TextAlign.Right }, opacity, new UiColor(205, 214, 244), centerVertically: true);
+        }
+    }
+
+    private void DrawSpinner(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        var diameter = MathF.Min(rect.Width, rect.Height);
+        var strokeW = node.StrokeWidth ?? MathF.Max(2f, diameter * 0.12f);
+        var r = MathF.Max(2f, (diameter - strokeW) / 2f);
+        var cx = rect.MidX;
+        var cy = rect.MidY;
+        var arcRect = new SKRect(cx - r, cy - r, cx + r, cy + r);
+
+        var accent = style.Color ?? style.Background ?? new UiColor(137, 180, 250);
+
+        using var trackPaint = new SKPaint
+        {
+            Color = ToSkColor(accent, opacity * 0.22f),
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = strokeW,
+            IsAntialias = true
+        };
+        canvas.DrawCircle(cx, cy, r, trackPaint);
+
+        using var arcPaint = new SKPaint
+        {
+            Color = ToSkColor(accent, opacity),
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = strokeW,
+            StrokeCap = SKStrokeCap.Round,
+            IsAntialias = true
+        };
+        var startAngle = node.AnimationPhase * 360f - 90f;
+        using var arcBuilder = new SKPathBuilder();
+        arcBuilder.AddArc(arcRect, startAngle, 265f);
+        using var arcPath = arcBuilder.Detach();
+        canvas.DrawPath(arcPath, arcPaint);
+    }
+
+    private void DrawTabs(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        var isPill = string.Equals(node.Variant, "pill", StringComparison.OrdinalIgnoreCase);
+        var gap = style.Gap ?? 4f;
+        var fontSize = style.FontSize ?? 14f;
+        var weight = style.FontWeight ?? FontWeight.Medium;
+        var accent = style.Background ?? new UiColor(137, 180, 250);
+        var muted = new UiColor(166, 173, 200);
+        var borderCol = style.BorderColor ?? new UiColor(49, 50, 68);
+
+        if (!isPill)
+        {
+            using var baseLine = new SKPaint { Color = ToSkColor(borderCol, opacity), StrokeWidth = 1f };
+            canvas.DrawLine(rect.Left, rect.Bottom - 0.5f, rect.Right, rect.Bottom - 0.5f, baseLine);
+        }
+
+        float cursorX = rect.Left;
+        foreach (var opt in node.Options)
+        {
+            var isSelected = string.Equals(node.Text, opt.Value, StringComparison.OrdinalIgnoreCase);
+            var sz = _textMeasurer.MeasureText(opt.Label, fontSize, weight, style.FontFamily, float.PositiveInfinity);
+            var tabW = sz.Width + 24f;
+            var tabRect = new SKRect(cursorX, rect.Top, cursorX + tabW, rect.Bottom);
+
+            if (isPill && isSelected)
+            {
+                using var pillPaint = new SKPaint { Color = ToSkColor(accent, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+                canvas.DrawRoundRect(tabRect, style.BorderRadius ?? 8f, style.BorderRadius ?? 8f, pillPaint);
+            }
+            else if (!isPill && isSelected)
+            {
+                using var barPaint = new SKPaint { Color = ToSkColor(accent, opacity), Style = SKPaintStyle.Fill, IsAntialias = true };
+                canvas.DrawRoundRect(new SKRect(tabRect.Left + 4f, tabRect.Bottom - 2.5f, tabRect.Right - 4f, tabRect.Bottom), 1.5f, 1.5f, barPaint);
+            }
+
+            var txtColor = isSelected
+                ? (isPill ? new UiColor(17, 17, 27) : (style.Color ?? UiColor.White))
+                : muted;
+            DrawTextBlock(canvas, opt.Label, tabRect, style with { FontSize = fontSize, FontWeight = isSelected ? FontWeight.SemiBold : weight, Color = txtColor, TextAlign = TextAlign.Center }, opacity, txtColor, centerVertically: true);
+            cursorX += tabW + gap;
+        }
+
+        if (node.IsFocused)
+            DrawFocusRing(canvas, rect, 6f, opacity);
+    }
+
+    private void DrawDivider(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)
+    {
+        var lineColor = style.BorderColor ?? style.Color ?? new UiColor(69, 71, 90);
+        var strokeW = style.BorderWidth ?? 1f;
+        using var paint = new SKPaint { Color = ToSkColor(lineColor, opacity), StrokeWidth = strokeW, IsAntialias = true };
+
+        var isVert = string.Equals(node.Orientation, "vertical", StringComparison.OrdinalIgnoreCase);
+        if (isVert)
+        {
+            canvas.DrawLine(rect.MidX, rect.Top, rect.MidX, rect.Bottom, paint);
+            return;
+        }
+
+        if (string.IsNullOrEmpty(node.Label))
+        {
+            canvas.DrawLine(rect.Left, rect.MidY, rect.Right, rect.MidY, paint);
+            return;
+        }
+
+        var fontSize = style.FontSize ?? 12f;
+        var sz = _textMeasurer.MeasureText(node.Label, fontSize, FontWeight.Medium, style.FontFamily, float.PositiveInfinity);
+        var pad = 10f;
+        var textLeft = rect.MidX - sz.Width / 2f;
+        var textRight = rect.MidX + sz.Width / 2f;
+
+        if (textLeft - pad > rect.Left)
+            canvas.DrawLine(rect.Left, rect.MidY, textLeft - pad, rect.MidY, paint);
+        if (textRight + pad < rect.Right)
+            canvas.DrawLine(textRight + pad, rect.MidY, rect.Right, rect.MidY, paint);
+
+        var lblRect = new SKRect(textLeft - 2f, rect.Top, textRight + 2f, rect.Bottom);
+        DrawTextBlock(canvas, node.Label, lblRect, style with { FontSize = fontSize, Color = style.Color ?? new UiColor(166, 173, 200), TextAlign = TextAlign.Center }, opacity, new UiColor(166, 173, 200), centerVertically: true);
     }
 
     private void DrawToggle(SKCanvas canvas, UiNode node, SKRect rect, UiStyle style, float opacity)

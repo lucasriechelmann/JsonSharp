@@ -56,6 +56,17 @@ public sealed class UiNode
     public float Min { get; set; }
     public float Max { get; set; } = 100f;
     public float Step { get; set; } = 1f;
+    public bool IsIndeterminate { get; set; }
+    public string? Direction { get; set; }
+    public string? Orientation { get; set; }
+    public int Rows { get; set; } = 4;
+    public int? MaxLength { get; set; }
+    public bool WrapText { get; set; } = true;
+    public bool RevealToggle { get; set; } = true;
+    public string? Format { get; set; }
+    public bool ShowLabel { get; set; }
+    public float ControlSize { get; set; } = 24f;
+    public string? Variant { get; set; }
 
     // Zero-reflection delegates populated by Roslyn $model source generator
     public Action? CompiledOnClick { get; set; }
@@ -101,15 +112,30 @@ public sealed class UiNode
     public UiStyle? AnimatedStyle { get; set; }
     public float ToggleProgress { get; set; } // 0..1 smooth thumb position
     public float ViewportWidth { get; set; } = 1024f;
+    public bool IsPasswordVisible { get; set; }
+    public int HoveredSegmentIndex { get; set; } = -1;
+    public float AnimationPhase { get; set; } // 0..1 continuous loop for Spinner / indeterminate ProgressBar
+    public Stack<string>? UndoHistory { get; set; }
+    public Stack<string>? RedoHistory { get; set; }
 
     // Computed layout geometry
     public Size DesiredSize { get; set; }
     public Rect Bounds { get; set; }
 
     public bool IsTextInput => Type.Equals("TextInput", StringComparison.OrdinalIgnoreCase);
+    public bool IsTextArea => Type.Equals("TextArea", StringComparison.OrdinalIgnoreCase);
+    public bool IsPasswordInput => Type.Equals("PasswordInput", StringComparison.OrdinalIgnoreCase);
+    public bool IsNumberInput => Type.Equals("NumberInput", StringComparison.OrdinalIgnoreCase);
+    public bool IsTextEditable => IsTextInput || IsTextArea || IsPasswordInput || IsNumberInput;
+    public bool IsCheckbox => Type.Equals("Checkbox", StringComparison.OrdinalIgnoreCase);
+    public bool IsRadioGroup => Type.Equals("RadioGroup", StringComparison.OrdinalIgnoreCase);
+    public bool IsProgressBar => Type.Equals("ProgressBar", StringComparison.OrdinalIgnoreCase);
+    public bool IsSpinner => Type.Equals("Spinner", StringComparison.OrdinalIgnoreCase);
+    public bool IsTabs => Type.Equals("Tabs", StringComparison.OrdinalIgnoreCase);
+    public bool IsDivider => Type.Equals("Divider", StringComparison.OrdinalIgnoreCase);
     public bool IsVirtualList => Type.Equals("VirtualList", StringComparison.OrdinalIgnoreCase);
     public bool IsTable => Type.Equals("Table", StringComparison.OrdinalIgnoreCase);
-    public bool IsScrollable => Type.Equals("ScrollView", StringComparison.OrdinalIgnoreCase) || IsVirtualList || IsTable;
+    public bool IsScrollable => Type.Equals("ScrollView", StringComparison.OrdinalIgnoreCase) || IsVirtualList || IsTable || IsTextArea;
     public bool IsToggle => Type.Equals("Toggle", StringComparison.OrdinalIgnoreCase);
     public bool IsSlider => Type.Equals("Slider", StringComparison.OrdinalIgnoreCase);
     public bool IsSelect => Type.Equals("Select", StringComparison.OrdinalIgnoreCase);
@@ -123,10 +149,14 @@ public sealed class UiNode
 
     public bool IsFocusable =>
         !IsDisabled &&
-        (IsTextInput ||
+        (IsTextEditable ||
          IsToggle ||
+         IsCheckbox ||
+         IsRadioGroup ||
          IsSlider ||
          IsSelect ||
+         IsTabs ||
+         (IsTable && TableItems.Count > 0) ||
          Type.Equals("Button", StringComparison.OrdinalIgnoreCase) ||
          !string.IsNullOrEmpty(OnClick) ||
          CompiledOnClick is not null ||

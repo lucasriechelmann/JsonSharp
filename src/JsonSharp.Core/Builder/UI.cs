@@ -45,6 +45,10 @@ public static class UI
     public static ElementBuilder Spacer(float flex = 1f) =>
         new ElementBuilder("Spacer").Flex(flex);
 
+    /// <summary>Renders the active page from <see cref="UiSession.Router"/>.</summary>
+    public static ElementBuilder RouterOutlet() =>
+        new ElementBuilder("RouterOutlet");
+
     // ── Controls ─────────────────────────────────────────────────────
 
     public static ElementBuilder Text(string text) =>
@@ -77,6 +81,74 @@ public static class UI
 
     public static ElementBuilder Toggle(string label, bool isChecked, Action<bool> onChanged) =>
         new ElementBuilder("Toggle").Label(label).BindChecked(isChecked, onChanged);
+
+    public static ElementBuilder Checkbox(string? label = null) =>
+        label is null ? new ElementBuilder("Checkbox") : new ElementBuilder("Checkbox").Label(label);
+
+    public static ElementBuilder Checkbox(string label, bool isChecked, Action<bool> onChanged) =>
+        new ElementBuilder("Checkbox").Label(label).BindChecked(isChecked, onChanged);
+
+    public static ElementBuilder RadioGroup(IEnumerable<SelectOption> options, string direction = "column") =>
+        new ElementBuilder("RadioGroup").Options(options).Direction(direction);
+
+    public static ElementBuilder RadioGroup(string? selectedValue, Action<string> onChanged, IEnumerable<SelectOption> options, string direction = "column") =>
+        new ElementBuilder("RadioGroup").Options(options).Direction(direction).BindText(selectedValue, onChanged);
+
+    public static ElementBuilder TextArea(string? placeholder = null, int rows = 4)
+    {
+        var b = new ElementBuilder("TextArea").Rows(rows);
+        if (placeholder is not null) b.Placeholder(placeholder);
+        return b;
+    }
+
+    public static ElementBuilder TextArea(string? value, Action<string> onChanged, string? placeholder = null, int rows = 4)
+    {
+        var b = new ElementBuilder("TextArea").Rows(rows).BindText(value, onChanged);
+        if (placeholder is not null) b.Placeholder(placeholder);
+        return b;
+    }
+
+    public static ElementBuilder PasswordInput(string? placeholder = null, bool revealToggle = true)
+    {
+        var b = new ElementBuilder("PasswordInput").RevealToggle(revealToggle);
+        if (placeholder is not null) b.Placeholder(placeholder);
+        return b;
+    }
+
+    public static ElementBuilder PasswordInput(string? value, Action<string> onChanged, string? placeholder = null, bool revealToggle = true)
+    {
+        var b = new ElementBuilder("PasswordInput").RevealToggle(revealToggle).BindText(value, onChanged);
+        if (placeholder is not null) b.Placeholder(placeholder);
+        return b;
+    }
+
+    public static ElementBuilder NumberInput(float min = float.NegativeInfinity, float max = float.PositiveInfinity, float step = 1f) =>
+        new ElementBuilder("NumberInput").Min(min).Max(max).Step(step);
+
+    public static ElementBuilder NumberInput(float value, Action<float> onChanged, float min = float.NegativeInfinity, float max = float.PositiveInfinity, float step = 1f) =>
+        new ElementBuilder("NumberInput").Min(min).Max(max).Step(step).BindValue(value, onChanged);
+
+    public static ElementBuilder NumberInput(int value, Action<int> onChanged, int min = int.MinValue, int max = int.MaxValue, int step = 1) =>
+        new ElementBuilder("NumberInput").Min(min).Max(max).Step(step).BindValue(value, onChanged);
+
+    public static ElementBuilder ProgressBar(float value = 0f, float max = 100f, bool showLabel = false) =>
+        new ElementBuilder("ProgressBar").Value(value).Max(max).ShowLabel(showLabel);
+
+    public static ElementBuilder Spinner(float size = 24f, float strokeWidth = 3f) =>
+        new ElementBuilder("Spinner").ControlSize(size).StrokeWidth(strokeWidth);
+
+    public static ElementBuilder Tabs(IEnumerable<SelectOption> tabs, string variant = "underline") =>
+        new ElementBuilder("Tabs").Options(tabs).Variant(variant);
+
+    public static ElementBuilder Tabs(string? activeTab, Action<string> onChanged, IEnumerable<SelectOption> tabs, string variant = "underline") =>
+        new ElementBuilder("Tabs").Options(tabs).Variant(variant).BindText(activeTab, onChanged);
+
+    public static ElementBuilder Divider(string? label = null, string orientation = "horizontal")
+    {
+        var b = new ElementBuilder("Divider").Orientation(orientation);
+        if (label is not null) b.Label(label);
+        return b;
+    }
 
     public static ElementBuilder Slider(float min = 0f, float max = 100f, float step = 1f) =>
         new ElementBuilder("Slider").Min(min).Max(max).Step(step);

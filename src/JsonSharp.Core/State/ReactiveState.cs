@@ -1,7 +1,16 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace JsonSharp.Core.State;
+
+/// <summary>
+/// Optional zero-reflection interface allowing NativeAOT state models to expose <see cref="IReactiveSignal"/> members.
+/// </summary>
+public interface IReactiveSignalProvider
+{
+    IEnumerable<IReactiveSignal> GetReactiveSignals();
+}
 
 public interface IReactiveSignal
 {
@@ -88,6 +97,23 @@ public sealed class ReactiveStateSubscription : IDisposable
             _unsubscribers.Add(() => inpc.PropertyChanged -= handler);
         }
 
+        if (rootState is IReactiveSignalProvider provider)
+        {
+            var seen = new HashSet<IReactiveSignal>(ReferenceEqualityComparer.Instance);
+            foreach (var signal in provider.GetReactiveSignals())
+            {
+                if (signal is not null && seen.Add(signal))
+                    Attach(signal);
+            }
+            return;
+        }
+
+        SubscribeSignalsViaReflection(rootState);
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Fallback reactive signal discovery for non-IReactiveSignalProvider state models; AOT apps may implement INotifyPropertyChanged or IReactiveSignalProvider.")]
+    private void SubscribeSignalsViaReflection(object rootState)
+    {
         var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         var type = rootState.GetType();
         var seen = new HashSet<IReactiveSignal>(ReferenceEqualityComparer.Instance);

@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Lucas Riechelmann",
+  "classifications": [ "Desktop", "UI", "JsonSharp", "SkiaSharp", "Dashboard" ],
+  "identity": "JsonSharp.DashboardTemplate",
+  "name": "JsonSharp Multi-Page Dashboard App (Router + Table + Dialogs)",
+  "shortName": "jsonsharp-dashboard",
+  "sourceName": "JsonSharpDashboard",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}

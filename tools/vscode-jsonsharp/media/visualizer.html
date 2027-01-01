@@ -209,9 +209,18 @@
     <button class="palette-btn" data-widget="Text">+ Text</button>
     <button class="palette-btn" data-widget="Button">+ Button</button>
     <button class="palette-btn" data-widget="TextInput">+ TextInput</button>
+    <button class="palette-btn" data-widget="TextArea">+ TextArea</button>
+    <button class="palette-btn" data-widget="PasswordInput">+ Password</button>
+    <button class="palette-btn" data-widget="NumberInput">+ Number</button>
+    <button class="palette-btn" data-widget="Checkbox">+ Checkbox</button>
+    <button class="palette-btn" data-widget="RadioGroup">+ RadioGroup</button>
     <button class="palette-btn" data-widget="Select">+ Select</button>
     <button class="palette-btn" data-widget="Toggle">+ Toggle</button>
     <button class="palette-btn" data-widget="Slider">+ Slider</button>
+    <button class="palette-btn" data-widget="Tabs">+ Tabs</button>
+    <button class="palette-btn" data-widget="ProgressBar">+ Progress</button>
+    <button class="palette-btn" data-widget="Spinner">+ Spinner</button>
+    <button class="palette-btn" data-widget="Divider">+ Divider</button>
     <button class="palette-btn" data-widget="Image">+ Image</button>
     <button class="palette-btn" data-widget="Svg">+ Svg</button>
     <button class="palette-btn" data-widget="VirtualList">+ VirtualList</button>
@@ -691,9 +700,18 @@
     Text: { type: 'Text', text: 'New Text', style: { fontSize: 15, color: '@text' } },
     Button: { type: 'Button', class: 'btn-primary', label: 'New Button', onClick: 'HandleClick' },
     TextInput: { type: 'TextInput', class: 'input', bind: 'newText', placeholder: 'Enter text...' },
+    TextArea: { type: 'TextArea', placeholder: 'Enter notes...', rows: 4, style: { width: 280, background: '@surface', color: '@text' } },
+    PasswordInput: { type: 'PasswordInput', placeholder: 'Password...', revealToggle: true, style: { width: 240, background: '@surface', color: '@text' } },
+    NumberInput: { type: 'NumberInput', min: 0, max: 100, step: 1, style: { width: 160, background: '@surface', color: '@text' } },
+    Checkbox: { type: 'Checkbox', label: 'Enable feature', style: { color: '@text' } },
+    RadioGroup: { type: 'RadioGroup', direction: 'column', options: ['Option A', 'Option B'], style: { color: '@text' } },
     Select: { type: 'Select', bind: 'filter', options: [{ value: 'all', label: 'All' }, { value: 'active', label: 'Active' }], style: { width: 180, background: '@surface', color: '@text', borderColor: '@border' } },
     Toggle: { type: 'Toggle', bind: 'isEnabled', label: 'Toggle', style: { background: '@accent', borderColor: '@surfaceAlt', color: '@text' } },
     Slider: { type: 'Slider', bind: 'sliderValue', min: 0, max: 100, step: 1, style: { width: 150, background: '@accent', borderColor: '@surfaceAlt' } },
+    Tabs: { type: 'Tabs', variant: 'underline', tabs: ['Overview', 'Details', 'Settings'], style: { width: '100%' } },
+    ProgressBar: { type: 'ProgressBar', value: 65, max: 100, showLabel: true, style: { width: 220 } },
+    Spinner: { type: 'Spinner', size: 24, style: { color: '@accent' } },
+    Divider: { type: 'Divider', orientation: 'horizontal', style: { width: '100%' } },
     Image: { type: 'Image', src: 'Assets/jsonsharp-logo.png', fit: 'contain', style: { width: 48, height: 48, borderRadius: 8 } },
     Svg: { type: 'Svg', path: 'M12 2L15 8L22 9L17 14L18 21L12 18L6 21L7 14L2 9L9 8Z', viewBox: '0 0 24 24', style: { width: 24, height: 24, color: '@accent' } },
     VirtualList: { type: 'VirtualList', itemHeight: 40, overscan: 3, style: { flex: 1, gap: 6, padding: 8 }, children: [] },

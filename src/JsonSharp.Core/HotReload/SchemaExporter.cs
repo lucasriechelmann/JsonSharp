@@ -7,6 +7,22 @@ namespace JsonSharp.Core.HotReload;
 
 public static class SchemaExporter
 {
+    private static JsonArray StrArray(params string[] items)
+    {
+        var arr = new JsonArray();
+        foreach (var s in items)
+            arr.Add((JsonNode?)JsonValue.Create(s));
+        return arr;
+    }
+
+    private static JsonArray NodeArray(params JsonNode?[] items)
+    {
+        var arr = new JsonArray();
+        foreach (var item in items)
+            arr.Add(item);
+        return arr;
+    }
+
     public static string GenerateJsonSchema(ComponentRegistry? registry = null, UiTheme? theme = null, StyleSheet? styleSheet = null)
     {
         registry ??= new ComponentRegistry();
@@ -14,43 +30,38 @@ public static class SchemaExporter
 
         var typeNames = new JsonArray();
         foreach (var desc in registry.Descriptors)
-            typeNames.Add(desc.Name);
+            typeNames.Add((JsonNode?)JsonValue.Create(desc.Name));
 
         var tokenSuggestions = new JsonArray();
         foreach (var tokenName in theme.GetTokenNames())
-            tokenSuggestions.Add("@" + tokenName);
+            tokenSuggestions.Add((JsonNode?)JsonValue.Create("@" + tokenName));
 
         var classSuggestions = new JsonArray();
         if (styleSheet is not null)
         {
             foreach (var cn in styleSheet.ClassNames.OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
-                classSuggestions.Add(cn);
+                classSuggestions.Add((JsonNode?)JsonValue.Create(cn));
         }
 
         var lengthSchema = new JsonObject
         {
             ["description"] = "Pixel number, '100%', '120px', 'auto', or a {{expression}} binding.",
-            ["oneOf"] = new JsonArray
-            {
+            ["oneOf"] = NodeArray(
                 new JsonObject { ["type"] = "number" },
-                new JsonObject { ["type"] = "string" }
-            }
+                new JsonObject { ["type"] = "string" })
         };
 
         var numberOrExpr = new JsonObject
         {
-            ["oneOf"] = new JsonArray
-            {
+            ["oneOf"] = NodeArray(
                 new JsonObject { ["type"] = "number" },
-                new JsonObject { ["type"] = "string", ["pattern"] = @"\{\{.*\}\}" }
-            }
+                new JsonObject { ["type"] = "string", ["pattern"] = @"\{\{.*\}\}" })
         };
 
         var thicknessSchema = new JsonObject
         {
             ["description"] = "Uniform number, [vertical, horizontal], or [left, top, right, bottom].",
-            ["oneOf"] = new JsonArray
-            {
+            ["oneOf"] = NodeArray(
                 new JsonObject { ["type"] = "number" },
                 new JsonObject
                 {
@@ -58,18 +69,15 @@ public static class SchemaExporter
                     ["items"] = new JsonObject { ["type"] = "number" },
                     ["minItems"] = 1,
                     ["maxItems"] = 4
-                }
-            }
+                })
         };
 
         var colorSchema = new JsonObject
         {
             ["description"] = "Hex color (#RGB, #RRGGBB, #RRGGBBAA), named color, @themeToken, or {{expression}}.",
-            ["anyOf"] = new JsonArray
-            {
+            ["anyOf"] = NodeArray(
                 new JsonObject { ["type"] = "string", ["enum"] = tokenSuggestions },
-                new JsonObject { ["type"] = "string" }
-            }
+                new JsonObject { ["type"] = "string" })
         };
 
         var styleDef = new JsonObject
@@ -91,12 +99,12 @@ public static class SchemaExporter
                 ["align"] = new JsonObject
                 {
                     ["type"] = "string",
-                    ["enum"] = new JsonArray("start", "center", "end", "stretch")
+                    ["enum"] = StrArray("start", "center", "end", "stretch")
                 },
                 ["justify"] = new JsonObject
                 {
                     ["type"] = "string",
-                    ["enum"] = new JsonArray("start", "center", "end", "space-between", "space-around", "space-evenly")
+                    ["enum"] = StrArray("start", "center", "end", "space-between", "space-around", "space-evenly")
                 },
                 ["background"] = colorSchema.DeepClone(),
                 ["color"] = colorSchema.DeepClone(),
@@ -107,12 +115,12 @@ public static class SchemaExporter
                 ["fontWeight"] = new JsonObject
                 {
                     ["type"] = "string",
-                    ["enum"] = new JsonArray("normal", "medium", "semibold", "bold")
+                    ["enum"] = StrArray("normal", "medium", "semibold", "bold")
                 },
                 ["textAlign"] = new JsonObject
                 {
                     ["type"] = "string",
-                    ["enum"] = new JsonArray("left", "center", "right")
+                    ["enum"] = StrArray("left", "center", "right")
                 },
                 ["fontFamily"] = new JsonObject { ["type"] = "string" },
                 ["opacity"] = numberOrExpr.DeepClone(),
@@ -139,7 +147,7 @@ public static class SchemaExporter
         var elementDef = new JsonObject
         {
             ["type"] = "object",
-            ["required"] = new JsonArray("type"),
+            ["required"] = StrArray("type"),
             ["properties"] = new JsonObject
             {
                 ["$schema"] = new JsonObject { ["type"] = "string" },
@@ -147,30 +155,24 @@ public static class SchemaExporter
                 ["type"] = new JsonObject
                 {
                     ["description"] = "Built-in or custom component type name.",
-                    ["anyOf"] = new JsonArray
-                    {
+                    ["anyOf"] = NodeArray(
                         new JsonObject { ["type"] = "string", ["enum"] = typeNames },
-                        new JsonObject { ["type"] = "string" }
-                    }
+                        new JsonObject { ["type"] = "string" })
                 },
                 ["id"] = new JsonObject { ["type"] = "string", ["description"] = "Optional stable element identifier." },
                 ["class"] = new JsonObject
                 {
                     ["description"] = "Global stylesheet class name(s) from styles.json (space-separated string, array, or {{expr}}).",
-                    ["oneOf"] = new JsonArray
-                    {
+                    ["oneOf"] = NodeArray(
                         classSuggestions.Count > 0
                             ? new JsonObject
                             {
-                                ["anyOf"] = new JsonArray
-                                {
+                                ["anyOf"] = NodeArray(
                                     new JsonObject { ["type"] = "string", ["enum"] = classSuggestions },
-                                    new JsonObject { ["type"] = "string" }
-                                }
+                                    new JsonObject { ["type"] = "string" })
                             }
                             : new JsonObject { ["type"] = "string" },
-                        new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } }
-                    }
+                        new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } })
                 },
                 ["key"] = new JsonObject { ["type"] = "string", ["description"] = "Stable key expression for keyed diffing inside 'for' loops." },
                 ["if"] = new JsonObject { ["type"] = "string", ["description"] = "Vue/Angular-style conditional expression (e.g. 'count >= 5')." },
@@ -180,7 +182,7 @@ public static class SchemaExporter
                 ["placeholder"] = new JsonObject { ["type"] = "string", ["description"] = "Placeholder hint shown inside an empty TextInput." },
                 ["bind"] = new JsonObject { ["type"] = "string", ["description"] = "Two-way state binding path for TextInput, Toggle, or Slider." },
                 ["src"] = new JsonObject { ["type"] = "string", ["description"] = "Image file path (relative to Views directory or absolute) for Image widget." },
-                ["fit"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("contain", "cover", "fill"), ["description"] = "Aspect ratio fit mode for Image widget." },
+                ["fit"] = new JsonObject { ["type"] = "string", ["enum"] = StrArray("contain", "cover", "fill"), ["description"] = "Aspect ratio fit mode for Image widget." },
                 ["path"] = new JsonObject { ["type"] = "string", ["description"] = "SVG path data ('d') for vector Svg widget." },
                 ["viewBox"] = new JsonObject { ["type"] = "string", ["description"] = "SVG viewBox (e.g. '0 0 24 24')." },
                 ["strokeWidth"] = new JsonObject { ["type"] = "number", ["description"] = "Stroke width for outlined Svg paths." },
@@ -188,11 +190,9 @@ public static class SchemaExporter
                 ["columns"] = new JsonObject
                 {
                     ["description"] = "Column count (integer) for Grid, or array of column definitions { key, header, width, flex, sortable, align } for Table.",
-                    ["oneOf"] = new JsonArray
-                    {
+                    ["oneOf"] = NodeArray(
                         new JsonObject { ["type"] = "integer", ["minimum"] = 1 },
-                        new JsonObject { ["type"] = "array" }
-                    }
+                        new JsonObject { ["type"] = "array" })
                 },
                 ["items"] = new JsonObject { ["type"] = "string", ["description"] = "Collection expression bound to Table rows (e.g. 'filteredBacklog')." },
                 ["itemHeight"] = new JsonObject { ["type"] = "number", ["minimum"] = 16, ["description"] = "Fixed row height in pixels for VirtualList or Table." },
@@ -208,11 +208,9 @@ public static class SchemaExporter
                 ["draggable"] = new JsonObject
                 {
                     ["description"] = "Boolean or {{expression}} enabling pointer drag-and-drop on this element.",
-                    ["oneOf"] = new JsonArray
-                    {
+                    ["oneOf"] = NodeArray(
                         new JsonObject { ["type"] = "boolean" },
-                        new JsonObject { ["type"] = "string" }
-                    }
+                        new JsonObject { ["type"] = "string" })
                 },
                 ["dragData"] = new JsonObject { ["type"] = "string", ["description"] = "Payload string carried during drag-and-drop (e.g. '{{task.id}}')." },
                 ["onDrop"] = new JsonObject { ["type"] = "string", ["description"] = "Drop handler receiving $dragData (e.g. 'ReorderTask($dragData, task.id)')." },
@@ -221,21 +219,35 @@ public static class SchemaExporter
                 ["shortcuts"] = new JsonObject { ["type"] = "object", ["description"] = "Map of keyboard shortcut chords (e.g. 'Ctrl+K', 'Ctrl+1') to state actions." },
                 ["role"] = new JsonObject { ["type"] = "string", ["description"] = "Accessibility ARIA role (e.g. 'button', 'navigation', 'dialog', 'list', 'table')." },
                 ["ariaLabel"] = new JsonObject { ["type"] = "string", ["description"] = "Accessible screen-reader label (supports {{expression}})." },
-                ["options"] = new JsonObject { ["type"] = "array", ["description"] = "Option strings or { value, label } objects for Select dropdown." },
-                ["min"] = new JsonObject { ["type"] = "number", ["description"] = "Minimum value for Slider." },
-                ["max"] = new JsonObject { ["type"] = "number", ["description"] = "Maximum value for Slider." },
-                ["step"] = new JsonObject { ["type"] = "number", ["description"] = "Step increment for Slider." },
+                ["options"] = new JsonObject { ["type"] = "array", ["description"] = "Option strings or { value, label } objects for Select, RadioGroup, or Tabs." },
+                ["tabs"] = new JsonObject { ["type"] = "array", ["description"] = "Alias for 'options' on Tabs widget." },
+                ["min"] = new JsonObject { ["type"] = "number", ["description"] = "Minimum value for Slider or NumberInput." },
+                ["max"] = new JsonObject { ["type"] = "number", ["description"] = "Maximum value for Slider, NumberInput, or ProgressBar." },
+                ["step"] = new JsonObject { ["type"] = "number", ["description"] = "Step increment for Slider or NumberInput." },
+                ["value"] = new JsonObject { ["description"] = "Numeric value or {{expression}} for ProgressBar or NumberInput." },
+                ["indeterminate"] = new JsonObject
+                {
+                    ["description"] = "Boolean or {{expression}} for indeterminate Checkbox or ProgressBar state.",
+                    ["oneOf"] = NodeArray(new JsonObject { ["type"] = "boolean" }, new JsonObject { ["type"] = "string" })
+                },
+                ["direction"] = new JsonObject { ["type"] = "string", ["enum"] = StrArray("row", "column"), ["description"] = "Layout direction for RadioGroup ('row' or 'column')." },
+                ["orientation"] = new JsonObject { ["type"] = "string", ["enum"] = StrArray("horizontal", "vertical"), ["description"] = "Orientation for Divider ('horizontal' or 'vertical')." },
+                ["rows"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "Visible line count for TextArea." },
+                ["wrap"] = new JsonObject { ["type"] = "boolean", ["description"] = "Whether TextArea wraps long lines (default true)." },
+                ["revealToggle"] = new JsonObject { ["type"] = "boolean", ["description"] = "Show password visibility eye toggle button on PasswordInput (default true)." },
+                ["format"] = new JsonObject { ["type"] = "string", ["description"] = "Numeric display format string for NumberInput (e.g. 'F2', '0.##')." },
+                ["showLabel"] = new JsonObject { ["type"] = "boolean", ["description"] = "Show percentage label on ProgressBar." },
+                ["size"] = new JsonObject { ["type"] = "number", ["minimum"] = 8, ["description"] = "Diameter in pixels for Spinner." },
+                ["variant"] = new JsonObject { ["type"] = "string", ["enum"] = StrArray("underline", "pill"), ["description"] = "Visual variant for Tabs ('underline' or 'pill')." },
                 ["onClick"] = new JsonObject { ["type"] = "string", ["description"] = "Sync or async Task method name/call expression on state (e.g. 'SyncTasksAsync' or 'Remove(item.id)')." },
                 ["onSubmit"] = new JsonObject { ["type"] = "string", ["description"] = "Sync or async Task action invoked when pressing Enter in a valid TextInput." },
                 ["onClose"] = new JsonObject { ["type"] = "string", ["description"] = "Action invoked when clicking Modal backdrop or pressing Escape." },
                 ["disabled"] = new JsonObject
                 {
                     ["description"] = "Boolean or {{expression}} disabling pointer and keyboard interaction.",
-                    ["oneOf"] = new JsonArray
-                    {
+                    ["oneOf"] = NodeArray(
                         new JsonObject { ["type"] = "boolean" },
-                        new JsonObject { ["type"] = "string" }
-                    }
+                        new JsonObject { ["type"] = "string" })
                 },
                 ["errorText"] = new JsonObject { ["type"] = "string", ["description"] = "Explicit validation error text (supports {{expression}}) shown below TextInput or Select." },
                 ["validation"] = new JsonObject
@@ -278,7 +290,7 @@ public static class SchemaExporter
             ["title"] = "JsonSharp UI Markup",
             ["description"] = "Declarative JSONC UI markup for JsonSharp (.NET 11).",
             ["type"] = "object",
-            ["required"] = new JsonArray("type"),
+            ["required"] = StrArray("type"),
             ["properties"] = elementDef["properties"]!.DeepClone(),
             ["definitions"] = new JsonObject
             {
@@ -287,7 +299,12 @@ public static class SchemaExporter
             }
         };
 
-        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        using var ms = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true }))
+        {
+            root.WriteTo(writer);
+        }
+        return System.Text.Encoding.UTF8.GetString(ms.ToArray());
     }
 
     public static void WriteSchemaToFile(string path, ComponentRegistry? registry = null, UiTheme? theme = null, StyleSheet? styleSheet = null)

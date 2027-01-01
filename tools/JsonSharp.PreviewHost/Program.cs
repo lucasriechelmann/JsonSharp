@@ -1,13 +1,69 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using JsonSharp.Core.Components;
 using JsonSharp.Core.HotReload;
+using JsonSharp.Core.Layout;
+using JsonSharp.Core.Preview;
 using JsonSharp.Core.Styling;
 using JsonSharp.PreviewHost;
+using JsonSharp.Skia;
+using SkiaSharp;
 
 var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 Console.InputEncoding = utf8NoBom;
 Console.OutputEncoding = utf8NoBom;
+
+if (args.Length >= 2 && args[0].Equals("--preview-assembly", StringComparison.OrdinalIgnoreCase))
+{
+    var asmPath = Path.GetFullPath(args[1]);
+    string? previewName = null;
+    string? outPath = null;
+    int? overrideW = null;
+    int? overrideH = null;
+
+    for (int i = 2; i < args.Length - 1; i++)
+    {
+        if (args[i].Equals("--name", StringComparison.OrdinalIgnoreCase)) previewName = args[++i];
+        else if (args[i].Equals("--out", StringComparison.OrdinalIgnoreCase)) outPath = args[++i];
+        else if (args[i].Equals("--width", StringComparison.OrdinalIgnoreCase)) overrideW = int.Parse(args[++i]);
+        else if (args[i].Equals("--height", StringComparison.OrdinalIgnoreCase)) overrideH = int.Parse(args[++i]);
+    }
+
+    var asm = Assembly.LoadFrom(asmPath);
+    var previews = PreviewDiscovery.Discover(asm);
+    if (previews.Count == 0)
+    {
+        Console.Error.WriteLine($"No [JsonSharpPreview] methods found in {asmPath}");
+        return 1;
+    }
+
+    var chosen = string.IsNullOrWhiteSpace(previewName)
+        ? previews[0]
+        : previews.FirstOrDefault(p => p.Name.Equals(previewName, StringComparison.OrdinalIgnoreCase))
+          ?? previews[0];
+
+    var w = overrideW ?? chosen.Metadata.Width;
+    var h = overrideH ?? chosen.Metadata.Height;
+    using var session = PreviewDiscovery.CreateSession(chosen);
+    using var measurer = new SkiaTextMeasurer();
+    using var renderer = new SkiaRenderer(measurer);
+    session.SetTextMeasurer(measurer);
+    session.Update(new Size(w, h));
+
+    using var surface = SKSurface.Create(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul));
+    renderer.Render(surface.Canvas, session.Root, new Size(w, h), session.LastError, caretVisible: false);
+    using var img = surface.Snapshot();
+    using var png = img.Encode(SKEncodedImageFormat.Png, 100);
+
+    outPath ??= Path.ChangeExtension(asmPath, ".preview.png");
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
+    using (var fs = File.Create(outPath))
+        png.SaveTo(fs);
+
+    Console.WriteLine($"Rendered C# preview '{chosen.Name}' -> {outPath} ({w}x{h})");
+    return 0;
+}
 
 if (args.Length >= 2 && args[0].Equals("--schema", StringComparison.OrdinalIgnoreCase))
 {

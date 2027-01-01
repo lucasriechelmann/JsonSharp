@@ -472,12 +472,16 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
             if (bound.HasValue)
             {
                 bindSetterCs = bound.Value.WriteLambda;
-                if (tl is "textinput" or "select")
+                if (tl is "textinput" or "textarea" or "passwordinput" or "select" or "radiogroup" or "tabs")
                     textCs = $"System.Convert.ToString({bound.Value.ReadCs}, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty";
-                else if (tl == "toggle")
+                else if (tl is "toggle" or "checkbox")
                     isCheckedCs = $"JsonSharp.Core.State.TypedRuntime.IsTruthy({bound.Value.ReadCs})";
-                else if (tl == "slider")
+                else if (tl is "slider" or "progressbar" or "numberinput")
+                {
                     numValCs = $"System.Convert.ToSingle({bound.Value.ReadCs}, System.Globalization.CultureInfo.InvariantCulture)";
+                    if (tl == "numberinput")
+                        textCs = $"System.Convert.ToString({bound.Value.ReadCs}, System.Globalization.CultureInfo.InvariantCulture) ?? \"0\"";
+                }
             }
         }
         else if (textRaw is not null)
@@ -548,13 +552,56 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         var errorTextCs = errorTextRaw is not null ? compiler.CompileInterpolation(errorTextRaw, activeScope, el.Line) : "null";
         var validationCs = EmitValidationRules(el);
 
-        var minVal = GetProp(el, "min")?.Num ?? 0;
-        var maxVal = GetProp(el, "max")?.Num ?? 100;
+        var minProp = GetProp(el, "min");
+        var maxProp = GetProp(el, "max");
+        var minVal = minProp is { Kind: JKind.Number } ? minProp.Num : (tl == "numberinput" ? double.NegativeInfinity : 0.0);
+        var maxVal = maxProp is { Kind: JKind.Number } ? maxProp.Num : (tl == "numberinput" ? double.PositiveInfinity : 100.0);
         var stepVal = GetProp(el, "step")?.Num ?? 1;
         var colsProp = GetProp(el, "columns");
         var colsVal = colsProp is { Kind: JKind.Number } ? Math.Max(1, (int)Math.Round(colsProp.Num)) : 2;
         var tableColsCs = EmitTableColumns(GetProp(el, "tablecolumns") ?? (colsProp is { Kind: JKind.Array } ? colsProp : null));
-        var optionsCs = EmitSelectOptions(GetProp(el, "options"));
+        var optionsCs = EmitSelectOptions(GetProp(el, "options") ?? GetProp(el, "tabs"));
+
+        string indeterminateCs = "false";
+        var indProp = GetProp(el, "indeterminate");
+        if (indProp is not null)
+        {
+            if (indProp.Kind == JKind.Bool)
+                indeterminateCs = indProp.BoolVal ? "true" : "false";
+            else if (indProp.Kind == JKind.String && !string.IsNullOrWhiteSpace(indProp.Str))
+            {
+                var indStr = indProp.Str!.Trim();
+                if (indStr.StartsWith("{{", StringComparison.Ordinal) && indStr.EndsWith("}}", StringComparison.Ordinal))
+                    indStr = indStr.Substring(2, indStr.Length - 4).Trim();
+                indeterminateCs = compiler.CompileBoolExpression(indStr, activeScope, indProp.Line);
+            }
+        }
+        var directionRaw = GetProp(el, "direction")?.Str;
+        var orientationRaw = GetProp(el, "orientation")?.Str ?? directionRaw;
+        var rowsVal = Math.Max(1, (int)Math.Round(GetProp(el, "rows")?.Num ?? 4));
+        var maxLenProp = GetProp(el, "maxlength");
+        var maxLenCs = maxLenProp is { Kind: JKind.Number } ? Math.Max(1, (int)Math.Round(maxLenProp.Num)).ToString(CultureInfo.InvariantCulture) : "null";
+        var wrapVal = GetProp(el, "wrap") is { Kind: JKind.Bool } wp ? wp.BoolVal : true;
+        var revealVal = GetProp(el, "revealtoggle") is { Kind: JKind.Bool } rp ? rp.BoolVal : true;
+        var formatRaw = GetProp(el, "format")?.Str;
+        var showLabelVal = GetProp(el, "showlabel") is { Kind: JKind.Bool } slp && slp.BoolVal;
+        var controlSizeVal = GetProp(el, "size") is { Kind: JKind.Number } szp ? Math.Max(8.0, szp.Num) : 24.0;
+        var variantRaw = GetProp(el, "variant")?.Str;
+        if (string.IsNullOrWhiteSpace(bindRaw) && tl is "progressbar" or "numberinput")
+        {
+            var valProp = GetProp(el, "value");
+            if (valProp is { Kind: JKind.Number })
+                numValCs = FmtFloat(valProp.Num);
+            else if (valProp is { Kind: JKind.String } && !string.IsNullOrWhiteSpace(valProp.Str))
+            {
+                var vs = valProp.Str!.Trim();
+                if (vs.StartsWith("{{", StringComparison.Ordinal) && vs.EndsWith("}}", StringComparison.Ordinal))
+                {
+                    var (exprCs, _) = compiler.CompileExpression(vs.Substring(2, vs.Length - 4).Trim(), activeScope, valProp.Line);
+                    numValCs = $"System.Convert.ToSingle({exprCs}, System.Globalization.CultureInfo.InvariantCulture)";
+                }
+            }
+        }
         var itemHeightVal = GetProp(el, "itemheight")?.Num ?? GetProp(el, "rowheight")?.Num ?? (tl == "table" ? 38.0 : 40.0);
         var headerHeightVal = GetProp(el, "headerheight")?.Num ?? 40.0;
         var overscanVal = Math.Max(0, (int)Math.Round(GetProp(el, "overscan")?.Num ?? 3));
@@ -670,9 +717,20 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         sb.AppendLine($"{pad}    IsChecked = {isCheckedCs},");
         sb.AppendLine($"{pad}    ToggleProgress = ({isCheckedCs}) ? 1f : 0f,");
         sb.AppendLine($"{pad}    NumericValue = {numValCs},");
-        sb.AppendLine($"{pad}    Min = {FmtFloat(minVal)},");
-        sb.AppendLine($"{pad}    Max = {FmtFloat(maxVal)},");
+        sb.AppendLine($"{pad}    Min = {(double.IsNegativeInfinity(minVal) ? "float.NegativeInfinity" : FmtFloat(minVal))},");
+        sb.AppendLine($"{pad}    Max = {(double.IsPositiveInfinity(maxVal) ? "float.PositiveInfinity" : FmtFloat(maxVal))},");
         sb.AppendLine($"{pad}    Step = {FmtFloat(stepVal)},");
+        sb.AppendLine($"{pad}    IsIndeterminate = {indeterminateCs},");
+        if (directionRaw is not null) sb.AppendLine($"{pad}    Direction = {Quote(directionRaw)},");
+        if (orientationRaw is not null) sb.AppendLine($"{pad}    Orientation = {Quote(orientationRaw)},");
+        sb.AppendLine($"{pad}    Rows = {rowsVal},");
+        if (maxLenCs != "null") sb.AppendLine($"{pad}    MaxLength = {maxLenCs},");
+        sb.AppendLine($"{pad}    WrapText = {(wrapVal ? "true" : "false")},");
+        sb.AppendLine($"{pad}    RevealToggle = {(revealVal ? "true" : "false")},");
+        if (formatRaw is not null) sb.AppendLine($"{pad}    Format = {Quote(formatRaw)},");
+        sb.AppendLine($"{pad}    ShowLabel = {(showLabelVal ? "true" : "false")},");
+        sb.AppendLine($"{pad}    ControlSize = {FmtFloat(controlSizeVal)},");
+        if (variantRaw is not null) sb.AppendLine($"{pad}    Variant = {Quote(variantRaw)},");
         sb.AppendLine($"{pad}    CompiledOnClick = {onClickCs},");
         sb.AppendLine($"{pad}    CompiledOnClickAsync = {onClickAsyncCs},");
         sb.AppendLine($"{pad}    CompiledOnSubmit = {onSubmitCs},");
@@ -930,9 +988,10 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         string? text = null, label = null, placeholder = null, bind = null, src = null, fit = null, svgPath = null, viewBox = null, onClick = null, onSubmit = null, onClose = null, disabled = null, errorText = null;
         string? items = null, rowKey = null, sortBy = null, sortDir = null, selectedRow = null, onSort = null, onRowClick = null;
         string? onDrop = null, draggable = null, dragData = null, tooltip = null, role = null, ariaLabel = null;
-        double? min = null, max = null, step = null, itemHeight = null, headerHeight = null, strokeWidth = null;
-        bool? fillSvg = null;
-        int? columns = null, overscan = null;
+        double? min = null, max = null, step = null, itemHeight = null, headerHeight = null, strokeWidth = null, controlSize = null;
+        bool? fillSvg = null, wrap = null, revealToggle = null, showLabel = null;
+        int? columns = null, overscan = null, rows = null, maxLength = null;
+        string? indeterminate = null, direction = null, orientation = null, valueExpr = null, format = null, variant = null;
         JVal? optionsVal = null, tableColumnsVal = null, contextMenuVal = null, shortcutsVal = null;
         JVal? style = null, hoverStyle = null, pressedStyle = null, focusStyle = null, smStyle = null, mdStyle = null, lgStyle = null, children = null;
         var extraProps = new List<(string K, string V)>();
@@ -989,20 +1048,32 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
                 case "role": role = v.Str; break;
                 case "arialabel":
                 case "aria-label": ariaLabel = v.Str; break;
-                case "options": optionsVal = v; break;
+                case "options":
+                case "tabs": optionsVal = v; break;
                 case "min": min = v.Num; break;
                 case "max": max = v.Num; break;
                 case "step": step = v.Num; break;
+                case "indeterminate": indeterminate = AsString(v); break;
+                case "direction": direction = v.Str; break;
+                case "orientation": orientation = v.Str; break;
+                case "rows": rows = Math.Max(1, (int)Math.Round(v.Num)); break;
+                case "wrap": wrap = v.BoolVal; break;
+                case "revealtoggle": revealToggle = v.BoolVal; break;
+                case "value": valueExpr = AsString(v); break;
+                case "format": format = v.Str; break;
+                case "showlabel": showLabel = v.BoolVal; break;
+                case "size": controlSize = Math.Max(8.0, v.Num); break;
+                case "variant": variant = v.Str; break;
                 case "onclick": onClick = v.Str; break;
                 case "onsubmit": onSubmit = v.Str; break;
                 case "onclose": onClose = v.Str; break;
                 case "disabled": disabled = AsString(v); break;
                 case "errortext": errorText = v.Str; break;
+                case "maxlength": maxLength = Math.Max(1, (int)Math.Round(v.Num)); break;
                 case "validation":
                 case "rules":
                 case "required":
                 case "minlength":
-                case "maxlength":
                 case "pattern":
                 case "validationmessage":
                     break;
@@ -1072,6 +1143,18 @@ public sealed class JsonMarkupSourceGenerator : IIncrementalGenerator
         if (min.HasValue) sb.AppendLine($"{inner}Min = {FmtFloat(min.Value)},");
         if (max.HasValue) sb.AppendLine($"{inner}Max = {FmtFloat(max.Value)},");
         if (step.HasValue) sb.AppendLine($"{inner}Step = {FmtFloat(step.Value)},");
+        if (indeterminate is not null) sb.AppendLine($"{inner}Indeterminate = {Quote(indeterminate)},");
+        if (direction is not null) sb.AppendLine($"{inner}Direction = {Quote(direction)},");
+        if (orientation is not null) sb.AppendLine($"{inner}Orientation = {Quote(orientation)},");
+        if (rows.HasValue) sb.AppendLine($"{inner}Rows = {rows.Value},");
+        if (maxLength.HasValue) sb.AppendLine($"{inner}MaxLength = {maxLength.Value},");
+        if (wrap.HasValue) sb.AppendLine($"{inner}Wrap = {(wrap.Value ? "true" : "false")},");
+        if (revealToggle.HasValue) sb.AppendLine($"{inner}RevealToggle = {(revealToggle.Value ? "true" : "false")},");
+        if (valueExpr is not null) sb.AppendLine($"{inner}ValueExpr = {Quote(valueExpr)},");
+        if (format is not null) sb.AppendLine($"{inner}Format = {Quote(format)},");
+        if (showLabel.HasValue) sb.AppendLine($"{inner}ShowLabel = {(showLabel.Value ? "true" : "false")},");
+        if (controlSize.HasValue) sb.AppendLine($"{inner}Size = {FmtFloat(controlSize.Value)},");
+        if (variant is not null) sb.AppendLine($"{inner}Variant = {Quote(variant)},");
         if (onClick is not null) sb.AppendLine($"{inner}OnClick = {Quote(onClick)},");
         if (onSubmit is not null) sb.AppendLine($"{inner}OnSubmit = {Quote(onSubmit)},");
         if (onClose is not null) sb.AppendLine($"{inner}OnClose = {Quote(onClose)},");

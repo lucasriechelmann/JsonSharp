@@ -222,26 +222,51 @@ public sealed class TreeReconciler
         float numericValue = 0f;
         var typeLower = template.Type.ToLowerInvariant();
 
-        if ((typeLower is "textinput" or "select") && !string.IsNullOrWhiteSpace(template.Bind))
+        if ((typeLower is "textinput" or "textarea" or "passwordinput" or "select" or "radiogroup" or "tabs") && !string.IsNullOrWhiteSpace(template.Bind))
         {
             var bound = ExpressionEvaluator.Evaluate(template.Bind, rootState, activeScope);
             textValue = bound?.ToString() ?? string.Empty;
         }
-        else if (typeLower == "toggle" && !string.IsNullOrWhiteSpace(template.Bind))
+        else if (typeLower is "toggle" or "checkbox" && !string.IsNullOrWhiteSpace(template.Bind))
         {
             isChecked = ExpressionEvaluator.EvaluateBool(template.Bind, rootState, activeScope);
         }
-        else if (typeLower == "slider" && !string.IsNullOrWhiteSpace(template.Bind))
+        else if (typeLower is "slider" or "progressbar" or "numberinput")
         {
-            var bound = ExpressionEvaluator.Evaluate(template.Bind, rootState, activeScope);
-            if (bound is IConvertible conv)
-                numericValue = Convert.ToSingle(conv, CultureInfo.InvariantCulture);
+            object? bound = null;
+            if (!string.IsNullOrWhiteSpace(template.Bind))
+                bound = ExpressionEvaluator.Evaluate(template.Bind, rootState, activeScope);
+            else if (!string.IsNullOrWhiteSpace(template.ValueExpr))
+            {
+                var rawVal = template.ValueExpr.Trim();
+                bound = rawVal.StartsWith("{{", StringComparison.Ordinal) && rawVal.EndsWith("}}", StringComparison.Ordinal)
+                    ? ExpressionEvaluator.Evaluate(rawVal[2..^2], rootState, activeScope)
+                    : rawVal;
+            }
+
+            if (bound is IConvertible conv && float.TryParse(Convert.ToString(conv, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedNum))
+                numericValue = parsedNum;
+
+            if (typeLower == "numberinput")
+                textValue = !string.IsNullOrWhiteSpace(template.Format)
+                    ? numericValue.ToString(template.Format, CultureInfo.InvariantCulture)
+                    : numericValue.ToString("G", CultureInfo.InvariantCulture);
         }
         else
         {
             textValue = template.Text is not null
                 ? ExpressionEvaluator.Interpolate(template.Text, rootState, activeScope)
                 : null;
+        }
+
+        bool isIndeterminate = false;
+        if (!string.IsNullOrWhiteSpace(template.Indeterminate))
+        {
+            var trimmedInd = template.Indeterminate.Trim();
+            if (trimmedInd.StartsWith("{{", StringComparison.Ordinal) && trimmedInd.EndsWith("}}", StringComparison.Ordinal))
+                isIndeterminate = ExpressionEvaluator.EvaluateBool(trimmedInd[2..^2], rootState, activeScope);
+            else
+                isIndeterminate = ExpressionEvaluator.EvaluateBool(trimmedInd, rootState, activeScope);
         }
 
         bool isDisabled = false;
@@ -337,9 +362,20 @@ public sealed class TreeReconciler
             IsChecked = isChecked,
             ToggleProgress = isChecked ? 1f : 0f,
             NumericValue = numericValue,
-            Min = template.Min ?? 0f,
-            Max = template.Max ?? 100f,
+            Min = template.Min ?? (typeLower == "numberinput" ? float.NegativeInfinity : 0f),
+            Max = template.Max ?? (typeLower == "numberinput" ? float.PositiveInfinity : 100f),
             Step = template.Step ?? 1f,
+            IsIndeterminate = isIndeterminate,
+            Direction = template.Direction,
+            Orientation = template.Orientation ?? template.Direction,
+            Rows = template.Rows ?? 4,
+            MaxLength = template.MaxLength,
+            WrapText = template.Wrap ?? true,
+            RevealToggle = template.RevealToggle ?? true,
+            Format = template.Format,
+            ShowLabel = template.ShowLabel ?? false,
+            ControlSize = template.Size ?? 24f,
+            Variant = template.Variant,
             Scope = activeScope,
             Style = evaluatedStyle,
             HoverStyle = evaluatedHover,
@@ -506,20 +542,38 @@ public sealed class TreeReconciler
         }
 
         if (prev.IsChecked != next.IsChecked ||
+            prev.IsIndeterminate != next.IsIndeterminate ||
             prev.IsDisabled != next.IsDisabled ||
             !string.Equals(prev.ExplicitErrorText, next.ExplicitErrorText, StringComparison.Ordinal) ||
             MathF.Abs(prev.NumericValue - next.NumericValue) > 0.0001f ||
-            MathF.Abs(prev.Min - next.Min) > 0.0001f ||
-            MathF.Abs(prev.Max - next.Max) > 0.0001f ||
-            MathF.Abs(prev.Step - next.Step) > 0.0001f)
+            prev.Min != next.Min ||
+            prev.Max != next.Max ||
+            MathF.Abs(prev.Step - next.Step) > 0.0001f ||
+            prev.Rows != next.Rows ||
+            prev.ShowLabel != next.ShowLabel ||
+            MathF.Abs(prev.ControlSize - next.ControlSize) > 0.01f ||
+            !string.Equals(prev.Variant, next.Variant, StringComparison.Ordinal) ||
+            !string.Equals(prev.Direction, next.Direction, StringComparison.Ordinal) ||
+            !string.Equals(prev.Orientation, next.Orientation, StringComparison.Ordinal))
         {
             prev.IsChecked = next.IsChecked;
+            prev.IsIndeterminate = next.IsIndeterminate;
             prev.IsDisabled = next.IsDisabled;
             prev.ExplicitErrorText = next.ExplicitErrorText;
             prev.NumericValue = next.NumericValue;
             prev.Min = next.Min;
             prev.Max = next.Max;
             prev.Step = next.Step;
+            prev.Rows = next.Rows;
+            prev.MaxLength = next.MaxLength;
+            prev.WrapText = next.WrapText;
+            prev.RevealToggle = next.RevealToggle;
+            prev.Format = next.Format;
+            prev.ShowLabel = next.ShowLabel;
+            prev.ControlSize = next.ControlSize;
+            prev.Variant = next.Variant;
+            prev.Direction = next.Direction;
+            prev.Orientation = next.Orientation;
             paintDirty = true;
             nodeChanged = true;
         }

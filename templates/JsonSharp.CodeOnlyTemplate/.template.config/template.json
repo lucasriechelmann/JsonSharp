@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Lucas Riechelmann",
+  "classifications": [ "Desktop", "UI", "JsonSharp", "SkiaSharp", "C#" ],
+  "identity": "JsonSharp.CodeOnlyTemplate",
+  "name": "JsonSharp Pure C# Desktop App (Zero JSON)",
+  "shortName": "jsonsharp-cs",
+  "sourceName": "JsonSharpCodeApp",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  }
+}
